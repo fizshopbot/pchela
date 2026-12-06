@@ -231,6 +231,13 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   .pw-err { color: var(--danger); font-size: 13px; min-height: 18px; }
   .load-err { padding: 30px; text-align: center; color: var(--danger); }
   select:disabled { opacity: 1; cursor: default; }
+  /* История заказа */
+  .hist-list { max-height: 60vh; overflow-y: auto; margin-bottom: 4px; }
+  .hist-item { border-left: 3px solid var(--blue); padding: 6px 0 6px 12px; margin-bottom: 12px; }
+  .hist-head { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; margin-bottom: 4px; }
+  .hist-head span { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .hist-item ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
+  .hist-empty { color: var(--muted); padding: 10px 0; }
   /* Заказчик: только просмотр, без внутренних цен */
   body.ro .rw, body.ro .c-int { display: none !important; }
   body.no-sum .c-sum { display: none !important; }
@@ -387,6 +394,7 @@ document.addEventListener('DOMContentLoaded', function () {
   <span class="save-state" id="saveState"></span>
   <div class="user-box">
     <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
+    <a href="analytics.html" class="rw">📊 Аналитика</a>
     <a href="users.html" id="usersBtn" hidden>Пользователи</a>
     <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
     <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
@@ -495,6 +503,15 @@ document.addEventListener('DOMContentLoaded', function () {
       <button class="secondary" onclick="closePartModal()">Отмена</button>
       <button onclick="savePart()">Сохранить</button>
     </div>
+  </div>
+</div>
+
+<!-- История заказа -->
+<div class="modal-bg" id="histModalBg">
+  <div class="modal" style="width:min(560px,94vw)">
+    <h2 id="histTitle">История</h2>
+    <div class="hist-list" id="histBody"></div>
+    <div class="btns"><button onclick="closeHistory()">Закрыть</button></div>
   </div>
 </div>
 
@@ -638,6 +655,7 @@ async function load() {
   orders.forEach(o => { if (openIds.has(o.id)) o._open = true; });
   rememberSynced();
   migrate(); // если что-то исправилось — save() отправит только изменённые заказы
+  migratePdfs();
 }
 /* Перенос данных со старых версий + исправление дублей id */
 function migrate() {
@@ -683,7 +701,13 @@ function save() {
   if (RO || !ME) return;
   const d = diffForServer();
   if (d.empty) return;
-  const body = { upsert: d.up.map(o => JSON.parse(orderKey(o))), delete: d.del };
+  const body = { upsert: d.up.map(o => JSON.parse(orderKey(o))), delete: d.del, removeFiles: [] };
+  // Чертежи, которые пропали из заказа (удалили PDF, позицию или весь заказ), — убрать из хранилища
+  d.up.forEach(o => {
+    const now = new Set(pdfPathsOf(orderKey(o)));
+    pdfPathsOf(synced.get(o.id)).forEach(pth => { if (!now.has(pth)) body.removeFiles.push(pth); });
+  });
+  d.del.forEach(id => body.removeFiles.push(...pdfPathsOf(synced.get(id))));
   if (d.r !== syncedRates) body.rates = rates;
   // Сразу помечаем как отправленное, чтобы не слать повторно
   d.up.forEach(o => synced.set(o.id, orderKey(o)));
@@ -720,6 +744,10 @@ async function pushToServer(body) {
   if (body.rates) {
     const { error } = await sb.from('settings').upsert({ key: 'rates', value: body.rates });
     if (error) throw error;
+  }
+  if (body.removeFiles && body.removeFiles.length) {
+    const { error } = await sb.storage.from(BUCKET).remove(body.removeFiles);
+    if (error) console.warn('Не удалось удалить старые чертежи', error);
   }
 }
 async function stillVerified() {
@@ -1047,7 +1075,7 @@ function render() {
       <td class="hours c-int">${fmtHours(orderTime(o))}</td>
       <td><div class="actions">
         <button class="btn-pdf" onclick="exportSpecPdf(${o.id})" title="Спецификация PDF">PDF</button>
-        <button class="btn-edit rw" onclick="editOrder(${o.id})">Изм.</button>
+        <button class="btn-edit rw" onclick="showHistory(${o.id})" title="История изменений">🕓</button><button class="btn-edit rw" onclick="editOrder(${o.id})">Изм.</button>
         <button class="btn-edit rw" onclick="removeOrder(${o.id})" title="Удалить заказ">✕</button>
       </div></td>
     </tr>` +
@@ -1306,6 +1334,7 @@ function restoreJson(input) {
       if (!confirm(`Заменить ВСЕ заказы в базе (сейчас ${orders.length}) заказами из файла (${data.orders.length})?\n`
         + 'Это увидят все пользователи. Перед этим лучше нажать «Сохранить данные», чтобы была копия.')) return;
       orders = data.orders;
+      setTimeout(migratePdfs, 0);
       if (data.rates) rates = data.rates;
       migrate();
       render();
@@ -1395,42 +1424,100 @@ function savePart() {
   save(); closePartModal(); render();
 }
 
-/* ---------- Вложения PDF ---------- */
+/* ---------- Вложения PDF: лежат в хранилище Supabase (бакет drawings) ---------- */
+const BUCKET = 'drawings';
 function addPdf(orderId, partIdx) {
   partTarget = { orderId, partIdx };
   document.getElementById('pdfFile').click();
 }
-function attachPdf(input) {
-  const file = input.files[0];
-  if (!file || !partTarget) { input.value = ''; return; }
-  if (!file.name.toLowerCase().endsWith('.pdf')) { alert('Можно прикрепить только PDF-файл'); input.value = ''; return; }
-  if (file.size > 3 * 1024 * 1024) { alert('Файл больше 3 МБ — браузерное хранилище может не вместить.'); input.value = ''; return; }
-  const reader = new FileReader();
-  reader.onload = e => {
-    const o = orders.find(x => x.id === partTarget.orderId);
-    if (o && o.parts[partTarget.partIdx]) {
-      o.parts[partTarget.partIdx].pdf = { name: file.name, data: e.target.result };
-      save(); render();
-    }
-  };
-  reader.readAsDataURL(file);
-  input.value = '';
+function pdfFilePath(orderId) {
+  return `${orderId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pdf`;
 }
-function openPdf(orderId, partIdx) {
+async function attachPdf(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file || !partTarget || RO) return;
+  const { orderId, partIdx } = partTarget;
+  if (!file.name.toLowerCase().endsWith('.pdf')) { alert('Можно прикрепить только PDF-файл'); return; }
+  if (file.size > 20 * 1024 * 1024) { alert('Файл больше 20 МБ — уменьшите его (например, сохраните PDF с меньшим качеством).'); return; }
+  const path = pdfFilePath(orderId);
+  setSaveState('saving');
+  const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: false });
+  if (error) { setSaveState('err', 'чертёж не загрузился'); alert('Не удалось загрузить чертёж: ' + errText(error)); return; }
+  const o = orders.find(x => x.id === orderId);
+  if (!o || !o.parts[partIdx]) { sb.storage.from(BUCKET).remove([path]); setSaveState('ok'); return; }
+  o.parts[partIdx].pdf = { name: file.name, path, size: file.size };
+  save(); render();
+  if (!pendingSaves) setSaveState('ok');
+}
+async function openPdf(orderId, partIdx) {
   const o = orders.find(x => x.id === orderId);
   const p = o && o.parts[partIdx];
   if (!p || !p.pdf) return;
-  const byteStr = atob(p.pdf.data.split(',')[1]);
-  const bytes = new Uint8Array(byteStr.length);
-  for (let i = 0; i < byteStr.length; i++) bytes[i] = byteStr.charCodeAt(i);
-  window.open(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), '_blank');
+  if (p.pdf.data) { // старый формат: файл внутри заказа (ещё не перенесён в хранилище)
+    const byteStr = atob(p.pdf.data.split(',')[1]);
+    const bytes = new Uint8Array(byteStr.length);
+    for (let i = 0; i < byteStr.length; i++) bytes[i] = byteStr.charCodeAt(i);
+    window.open(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), '_blank');
+    return;
+  }
+  // Окно открываем сразу (иначе браузер посчитает его всплывающей рекламой), ссылку подставляем потом
+  const w = window.open('', '_blank');
+  if (w) w.document.write('<p style="font-family:sans-serif;padding:20px">Открываю чертёж…</p>');
+  const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(p.pdf.path, 600);
+  if (error) { if (w) w.close(); alert('Не удалось открыть чертёж: ' + errText(error)); return; }
+  if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
 }
 function delPdf(orderId, partIdx) {
+  if (RO) return;
   const o = orders.find(x => x.id === orderId);
-  if (!o) return;
-  delete o.parts[partIdx].pdf;
+  if (!o || !o.parts[partIdx] || !o.parts[partIdx].pdf) return;
+  if (!confirm(`Удалить чертёж «${o.parts[partIdx].pdf.name}»?`)) return;
+  delete o.parts[partIdx].pdf; // сам файл удалится из хранилища при сохранении
   save(); render();
 }
+/* Пути файлов-чертежей в сохранённой версии заказа */
+function pdfPathsOf(json) {
+  try { return (JSON.parse(json).parts || []).map(p => p && p.pdf && p.pdf.path).filter(Boolean); }
+  catch (e) { return []; }
+}
+/* Старые PDF, лежавшие прямо в заказе, переносим в хранилище (один раз) */
+let migratingPdfs = false;
+async function migratePdfs() {
+  if (RO || migratingPdfs) return;
+  const todo = [];
+  orders.forEach(o => o.parts.forEach((p, i) => { if (p.pdf && p.pdf.data) todo.push([o, p]); }));
+  if (!todo.length) return;
+  migratingPdfs = true;
+  try {
+    for (const [o, p] of todo) {
+      const blob = await (await fetch(p.pdf.data)).blob();
+      const path = pdfFilePath(o.id);
+      const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'application/pdf' });
+      if (error) { console.warn('PDF не перенесён', error); continue; }
+      p.pdf = { name: p.pdf.name, path, size: blob.size };
+    }
+    save(); render();
+  } finally { migratingPdfs = false; }
+}
+
+/* ---------- История изменений заказа ---------- */
+async function showHistory(orderId) {
+  if (RO) return;
+  const o = orders.find(x => x.id === orderId);
+  document.getElementById('histTitle').textContent = 'История: ' + (o ? o.part : '');
+  const box = document.getElementById('histBody');
+  box.innerHTML = '<div class="hist-empty">Загрузка…</div>';
+  document.getElementById('histModalBg').classList.add('open');
+  const { data, error } = await sb.from('order_history').select('ts, who, changes')
+    .eq('order_id', orderId).order('id', { ascending: false }).limit(200);
+  if (error) { box.innerHTML = `<div class="hist-empty">Не удалось загрузить: ${esc(errText(error))}</div>`; return; }
+  box.innerHTML = data.length ? data.map(h => `<div class="hist-item">
+      <div class="hist-head"><b>${esc(h.who || 'без имени')}</b><span>${new Date(h.ts).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</span></div>
+      <ul>${h.changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`).join('')
+    : '<div class="hist-empty">Изменений пока нет. История ведётся с момента обновления сайта.</div>';
+}
+function closeHistory() { document.getElementById('histModalBg').classList.remove('open'); }
 
 /* ---------- Спецификация в PDF (через печать) ---------- */
 function specHtml(o) {
@@ -1910,6 +1997,7 @@ document.getElementById('filterCust').addEventListener('change', render);
 document.getElementById('filterMonth').addEventListener('change', render);
 document.getElementById('modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg') closeModal(); });
 document.getElementById('partModalBg').addEventListener('click', e => { if (e.target.id === 'partModalBg') closePartModal(); });
+document.getElementById('histModalBg').addEventListener('click', e => { if (e.target.id === 'histModalBg') closeHistory(); });
 window.addEventListener('resize', fitSpecRows);
 window.addEventListener('focus', refreshFromServer);
 setInterval(refreshFromServer, 60000);

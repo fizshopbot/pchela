@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Аналитика — Пчела</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  :root {
+    --bg: #f2f7fb; --card: #fff; --text: #1e293b; --muted: #5b6b80; --line: #e2ecf5; --border: #d5e1ec;
+    --blue-dark: #1d4ed8; --blue-soft: #dbeafe; --danger: #dc2626; --good: #15803d;
+    --series-1: #257de0; --series-2: #f47230; --grid: #e8eef5; --track: #eef3f8;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #9aa6b5; --line: #232c3a; --border: #2b3442;
+    --blue-dark: #6ea8fe; --blue-soft: #1c3557; --danger: #f87171; --good: #4ade80;
+    --series-1: #338ced; --series-2: #e76624; --grid: #222a36; --track: #1c232e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); }
+  header { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 24px; color: var(--blue-dark); }
+  header a { color: var(--blue-dark); font-weight: 600; text-decoration: none; font-size: 14px; }
+  header .sp { flex: 1; }
+  select, button { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: var(--card); color: var(--text); }
+  button { cursor: pointer; font-weight: 600; }
+  main { max-width: 1250px; margin: 22px auto; padding: 0 20px; }
+  .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+  .filters label { font-size: 13px; color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .tile { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .tile .lbl { font-size: 13px; color: var(--muted); }
+  .tile .num { font-size: 28px; font-weight: 800; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .tile .delta { font-size: 13px; color: var(--muted); }
+  .tile .delta.up { color: var(--good); } .tile .delta.down { color: var(--danger); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 14px; margin-bottom: 18px; min-width: 0; }
+  .card-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+  .card-head h2 { font-size: 16px; }
+  .card-head .unit { font-size: 13px; color: var(--muted); }
+  .card-head .sp { flex: 1; }
+  .card-head button { padding: 4px 10px; font-size: 12px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin: 6px 0 4px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  /* Вертикальные столбики по месяцам */
+  .vbars { position: relative; height: 230px; display: flex; align-items: flex-end; gap: 6px; padding: 18px 0 0 46px; border-bottom: 1px solid var(--border); }
+  .vbars .gl { position: absolute; left: 46px; right: 0; border-top: 1px solid var(--grid); font-size: 11px; color: var(--muted); }
+  .vbars .gl span { position: absolute; left: -46px; width: 40px; text-align: right; top: -8px; font-variant-numeric: tabular-nums; }
+  .vbars .col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; position: relative; z-index: 1; cursor: default; }
+  .vbars .col:hover { background: color-mix(in srgb, var(--blue-soft) 45%, transparent); border-radius: 6px 6px 0 0; }
+  .vbars .bar { flex: 1; max-width: 22px; border-radius: 4px 4px 0 0; min-height: 0; }
+  .xlabels { display: flex; gap: 6px; padding-left: 46px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .xlabels span { flex: 1; text-align: center; }
+  /* Горизонтальные полосы (рейтинги) */
+  .hbars { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .hrow { display: grid; grid-template-columns: minmax(90px, 180px) 1fr 150px; gap: 10px; align-items: center; font-size: 13px; }
+  .hrow .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hrow .track { height: 16px; background: var(--track); border-radius: 4px; overflow: hidden; }
+  .hrow .fill { height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; }
+  .hrow .val { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; text-align: right; }
+  .hrow .share { color: var(--muted); font-size: 12px; margin-left: 4px; }
+  /* Таблица вместо графика */
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+  table.data th, table.data td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data th { color: var(--muted); font-weight: 600; }
+  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  #tip { position: fixed; pointer-events: none; z-index: 50; background: var(--card); color: var(--text); border: 1px solid var(--border);
+         border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.18); display: none; min-width: 150px; }
+  #tip b { display: block; margin-bottom: 4px; }
+  #tip .r { display: flex; justify-content: space-between; gap: 14px; }
+  #tip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  [hidden] { display: none !important; }
+</style>
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('pchela_theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+})();
+function toggleTheme() {
+  var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('pchela_theme', t); } catch (e) {}
+  document.getElementById('themeBtn').textContent = t === 'dark' ? '☀️' : '🌙';
+}
+</script>
+</head>
+<body>
+<header>
+  <h1>Аналитика</h1>
+  <a href="app.html">← к заказам</a>
+  <span class="sp"></span>
+  <button id="themeBtn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
+</header>
+<main>
+  <div class="filters">
+    <label for="fYear">Год</label><select id="fYear"></select>
+    <label for="fCust">Заказчик</label><select id="fCust"><option value="">Все заказчики</option></select>
+  </div>
+  <div id="loading" class="empty">Загрузка…</div>
+  <div id="content" hidden>
+    <section class="tiles" id="tiles"></section>
+
+    <section class="card">
+      <div class="card-head"><h2>Выручка по месяцам</h2><span class="unit">тыс. ₽</span><span class="sp"></span>
+        <button data-table="t-months">Таблицей</button></div>
+      <div class="legend" id="legMonths"></div>
+      <div id="chartMonths"></div>
+      <table class="data" id="t-months" hidden></table>
+    </section>
+
+    <div class="grid2">
+      <section class="card">
+        <div class="card-head"><h2>Выручка по заказчикам</h2><span class="unit">₽</span><span class="sp"></span>
+          <button data-table="t-cust">Таблицей</button></div>
+        <div id="chartCust"></div>
+        <table class="data" id="t-cust" hidden></table>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Нормочасы по месяцам</h2><span class="unit">ч</span><span class="sp"></span>
+          <button data-table="t-hours">Таблицей</button></div>
+        <div id="chartHours"></div>
+        <table class="data" id="t-hours" hidden></table>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Марки материала</h2><span class="unit">деталей, шт.</span><span class="sp"></span>
+          <button data-table="t-marks">Таблицей</button></div>
+        <div id="chartMarks"></div>
+        <table class="data" id="t-marks" hidden></table>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Заказы по статусам</h2><span class="unit">шт.</span><span class="sp"></span>
+          <button data-table="t-status">Таблицей</button></div>
+        <div id="chartStatus"></div>
+        <table class="data" id="t-status" hidden></table>
+      </section>
+    </div>
+    <p class="note">Суммы считаются так же, как в таблице заказов: материал/кооп + Тшт × цена нормочаса года чертежей, по дате получения чертежей.</p>
+  </div>
+</main>
+<div id="tip"></div>
+
+<script>
+const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+const MONTHS_FULL = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const STATUSES = ['В работе', 'Остановлено', 'Готов к отгрузке', 'Отгружено', 'Оплачено'];
+let orders = [], rates = {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const money = v => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(v));
+const num1 = v => (Math.round(v * 10) / 10).toLocaleString('ru-RU');
+
+/* Те же формулы, что на странице заказов */
+function yearOf(iso) { const m = /^(\d{4})-(\d{2})/.exec(iso || ''); return m ? +m[1] : null; }
+function monthOf(iso) { const m = /^(\d{4})-(\d{2})/.exec(iso || ''); return m ? +m[2] : null; }
+function rateFor(iso) {
+  const y = yearOf(iso) || new Date().getFullYear();
+  return rates[y] !== undefined ? +rates[y] : (+rates[new Date().getFullYear()] || 0);
+}
+function partSum(o, p) { return ((+p.mat || 0) + ((+p.tmin || 0) / 60) * rateFor(o.drawDate)) * (+p.qty || 1); }
+function orderSum(o) { return (o.parts || []).reduce((s, p) => s + partSum(o, p), 0); }
+function orderTime(o) { return (o.parts || []).reduce((s, p) => s + (+p.tmin || 0) * (+p.qty || 1) / 60, 0); }
+
+async function load() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { location.href = 'index.html'; return false; }
+  const { data: me } = await sb.rpc('my_profile');
+  if (!me || !me.verified) { location.href = 'index.html'; return false; }
+  if (!['admin', 'worker'].includes(me.role)) { location.href = 'app.html'; return false; }
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('orders').select('data').order('id').range(from, from + 999);
+    if (error) throw error;
+    orders.push(...data.map(r => r.data));
+    if (data.length < 1000) break;
+  }
+  const { data: st } = await sb.from('settings').select('value').eq('key', 'rates').maybeSingle();
+  rates = (st && st.value) || {};
+  return true;
+}
+
+/* ---------- Подсказка при наведении ---------- */
+const tip = $('tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(e); }
+function moveTip(e) {
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+function bindTips(root) {
+  root.querySelectorAll('[data-tip]').forEach(el => {
+    el.addEventListener('mouseenter', e => showTip(e, el.dataset.tip));
+    el.addEventListener('mousemove', moveTip);
+    el.addEventListener('mouseleave', hideTip);
+  });
+}
+
+/* Красивый шаг сетки */
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+/* Столбики по месяцам: series = [{name, color, values[12], fmt}] */
+function vbars(el, series, fmtAxis, fmtTip) {
+  const max = niceMax(Math.max(0, ...series.flatMap(s => s.values)));
+  let html = '<div class="vbars">';
+  for (let i = 1; i <= 4; i++) {
+    const v = max * i / 4;
+    html += `<div class="gl" style="bottom:${(i / 4) * 212}px"><span>${fmtAxis(v)}</span></div>`;
+  }
+  for (let m = 0; m < 12; m++) {
+    const rows = series.map(s => `<div class="r"><span><i style="background:${s.color}"></i>${esc(s.name)}</span><span>${fmtTip(s.values[m])}</span></div>`).join('');
+    html += `<div class="col" data-tip="${esc(`<b>${MONTHS_FULL[m]}</b>${rows}`)}">`
+      + series.map(s => `<div class="bar" style="height:${(s.values[m] / max) * 212}px;background:${s.color}"></div>`).join('')
+      + '</div>';
+  }
+  html += '</div><div class="xlabels">' + MONTHS.map(m => `<span>${m}</span>`).join('') + '</div>';
+  el.innerHTML = html;
+  bindTips(el);
+}
+/* Рейтинг полосами: items = [{name, value}] */
+function hbars(el, items, fmt, total) {
+  if (!items.length) { el.innerHTML = '<div class="empty">Нет данных</div>'; return; }
+  const max = Math.max(...items.map(i => i.value)) || 1;
+  el.innerHTML = '<div class="hbars">' + items.map(i => {
+    const share = total ? ` <span class="share">${Math.round(i.value / total * 100)}%</span>` : '';
+    return `<div class="hrow" data-tip="${esc(`<b>${esc(i.name)}</b>${fmt(i.value)}${total ? ' · ' + Math.round(i.value / total * 100) + '%' : ''}`)}">
+      <span class="name" title="${esc(i.name)}">${esc(i.name)}</span>
+      <span class="track"><span class="fill" style="display:block;width:${Math.max(i.value / max * 100, i.value > 0 ? 1 : 0)}%"></span></span>
+      <span class="val">${fmt(i.value)}${share}</span></div>`;
+  }).join('') + '</div>';
+  bindTips(el);
+}
+function table(el, head, rows) {
+  el.innerHTML = '<thead><tr>' + head.map(h => `<th>${esc(h)}</th>`).join('') + '</tr></thead><tbody>'
+    + rows.map(r => '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>').join('') + '</tbody>';
+}
+/* Первые N + «Прочие» */
+function topN(map, n) {
+  const all = [...map.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+  if (all.length <= n) return all;
+  const rest = all.slice(n - 1).reduce((s, i) => s + i.value, 0);
+  return [...all.slice(0, n - 1), { name: 'Прочие', value: rest }];
+}
+
+function render() {
+  const year = +$('fYear').value, cust = $('fCust').value;
+  const css = getComputedStyle(document.documentElement);
+  const c1 = css.getPropertyValue('--series-1').trim(), c2 = css.getPropertyValue('--series-2').trim();
+  const byCust = o => !cust || (o.customer || '') === cust;
+  const cur = orders.filter(o => yearOf(o.drawDate) === year && byCust(o));
+  const prev = orders.filter(o => yearOf(o.drawDate) === year - 1 && byCust(o));
+
+  // Плитки
+  const sum = a => a.reduce((s, o) => s + orderSum(o), 0);
+  const hrs = a => a.reduce((s, o) => s + orderTime(o), 0);
+  const delta = (a, b) => {
+    if (!b) return '<span class="delta">нет данных за прошлый год</span>';
+    const d = (a - b) / b * 100;
+    return `<span class="delta ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d))}% к ${year - 1}</span>`;
+  };
+  const S = sum(cur), P = sum(prev), avg = cur.length ? S / cur.length : 0, pavg = prev.length ? P / prev.length : 0;
+  $('tiles').innerHTML = [
+    ['Выручка за ' + year, money(S) + ' ₽', delta(S, P)],
+    ['Заказов', cur.length, delta(cur.length, prev.length)],
+    ['Средний заказ', money(avg) + ' ₽', delta(avg, pavg)],
+    ['Нормочасы', num1(hrs(cur)) + ' ч', delta(hrs(cur), hrs(prev))],
+  ].map(([l, n, d]) => `<div class="tile"><div class="lbl">${l}</div><div class="num">${n}</div>${d}</div>`).join('');
+
+  // Выручка по месяцам: этот год и прошлый
+  const perMonth = (a, f) => { const v = Array(12).fill(0); a.forEach(o => { const m = monthOf(o.drawDate); if (m) v[m - 1] += f(o); }); return v; };
+  const mCur = perMonth(cur, orderSum), mPrev = perMonth(prev, orderSum);
+  const k = v => num1(v / 1000);
+  $('legMonths').innerHTML = `<span><i style="background:${c1}"></i>${year}</span><span><i style="background:${c2}"></i>${year - 1}</span>`;
+  vbars($('chartMonths'), [{ name: String(year), color: c1, values: mCur }, { name: String(year - 1), color: c2, values: mPrev }],
+    v => Math.round(v / 1000).toLocaleString('ru-RU'), v => money(v) + ' ₽');
+  table($('t-months'), ['Месяц', `${year}, ₽`, `${year - 1}, ₽`], MONTHS_FULL.map((m, i) => [m, money(mCur[i]), money(mPrev[i])]));
+
+  // Нормочасы по месяцам (одна серия)
+  const hCur = perMonth(cur, orderTime);
+  vbars($('chartHours'), [{ name: 'Нормочасы', color: c1, values: hCur }], v => Math.round(v).toLocaleString('ru-RU'), v => num1(v) + ' ч');
+  table($('t-hours'), ['Месяц', 'Нормочасы'], MONTHS_FULL.map((m, i) => [m, num1(hCur[i])]));
+
+  // Заказчики
+  const cm = new Map();
+  orders.filter(o => yearOf(o.drawDate) === year).forEach(o => cm.set(o.customer || '—', (cm.get(o.customer || '—') || 0) + orderSum(o)));
+  const custItems = topN(cm, 8);
+  const custTotal = [...cm.values()].reduce((a, b) => a + b, 0);
+  hbars($('chartCust'), custItems, v => money(v), custTotal);
+  table($('t-cust'), ['Заказчик', 'Выручка, ₽', 'Доля'], [...cm.entries()].sort((a, b) => b[1] - a[1])
+    .map(([n, v]) => [n, money(v), custTotal ? Math.round(v / custTotal * 100) + '%' : '—']));
+
+  // Марки материала: сколько деталей (шт.)
+  const mk = new Map();
+  cur.forEach(o => (o.parts || []).forEach(p => {
+    if (p.type === 'assembly') return;
+    const m = String(p.mark || '').trim() || 'не указана';
+    mk.set(m, (mk.get(m) || 0) + (+p.qty || 1));
+  }));
+  const markTotal = [...mk.values()].reduce((a, b) => a + b, 0);
+  hbars($('chartMarks'), topN(mk, 10), v => v.toLocaleString('ru-RU') + ' шт.', markTotal);
+  table($('t-marks'), ['Марка', 'Деталей, шт.'], [...mk.entries()].sort((a, b) => b[1] - a[1]).map(([n, v]) => [n, v.toLocaleString('ru-RU')]));
+
+  // Статусы
+  const sm = STATUSES.map(s => ({ name: s, value: cur.filter(o => o.status === s).length }));
+  hbars($('chartStatus'), sm, v => v + ' шт.', cur.length);
+  table($('t-status'), ['Статус', 'Заказов'], sm.map(i => [i.name, i.value]));
+}
+
+document.querySelectorAll('[data-table]').forEach(b => b.addEventListener('click', () => {
+  const t = $(b.dataset.table); t.hidden = !t.hidden; b.textContent = t.hidden ? 'Таблицей' : 'Скрыть таблицу';
+}));
+$('fYear').addEventListener('change', render);
+$('fCust').addEventListener('change', render);
+$('themeBtn').addEventListener('click', () => setTimeout(render, 0));
+document.addEventListener('DOMContentLoaded', () => {
+  $('themeBtn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙';
+});
+
+load().then(ok => {
+  if (!ok) return;
+  const years = [...new Set(orders.map(o => yearOf(o.drawDate)).filter(Boolean))].sort((a, b) => b - a);
+  const nowY = new Date().getFullYear();
+  if (!years.includes(nowY)) years.unshift(nowY);
+  $('fYear').innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+  const custs = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+  $('fCust').innerHTML += custs.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  $('loading').hidden = true; $('content').hidden = false;
+  render();
+}).catch(e => { $('loading').textContent = 'Не удалось загрузить: ' + (e.message || e); });
+</script>
+</body>
+</html>
