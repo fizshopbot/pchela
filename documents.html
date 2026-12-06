@@ -46,11 +46,25 @@
   .empty { padding: 30px; text-align: center; color: var(--muted); }
   .up-list { font-size: 13px; color: var(--muted); margin-top: 8px; }
   .up-list .err { color: var(--danger); }
+  .usage { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; font-size: 13.5px; }
+  .usage h3 { font-size: 14px; margin-bottom: 8px; }
+  .u-row { display: grid; grid-template-columns: 270px 1fr 190px; gap: 12px; align-items: center; margin: 6px 0; }
+  .u-row .u-sub { display: block; color: var(--muted); font-size: 12px; }
+  .u-track { height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; }
+  .u-track i { display: block; height: 100%; background: var(--blue); border-radius: 6px; }
+  .u-track i.warn { background: #d97706; } .u-track i.crit { background: var(--danger); }
+  .u-val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .u-val b.warn { color: #b45309; } .u-val b.crit { color: var(--danger); }
+  html[data-theme="dark"] .u-val b.warn { color: #fbbf24; }
+  .u-note { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+  .u-note.warn { color: var(--text); background: color-mix(in srgb, #d97706 14%, transparent); border-radius: 8px; padding: 8px 10px; }
   @media (max-width: 700px) {
     header { padding: 12px 14px; }
     main { padding: 0 8px; margin: 12px auto; }
     th.c-size, td.c-size, th.c-who, td.c-who { display: none; }
     td .acts { flex-wrap: wrap; }
+    .u-row { grid-template-columns: 1fr; gap: 4px; }
+    .u-val { text-align: left; }
   }
   [hidden] { display: none !important; }
 </style>
@@ -82,6 +96,8 @@ function toggleTheme() {
     Один файл — до 50 МБ. <span id="usage"></span>
   </div>
 
+  <section class="usage" id="usageBox" hidden></section>
+
   <div class="drop" id="drop">
     Перетащите файлы сюда<br>
     <button onclick="document.getElementById('files').click()">+ Загрузить файлы</button>
@@ -104,7 +120,7 @@ function toggleTheme() {
 <script>
 const BUCKET = 'documents';
 const MAX = 50 * 1024 * 1024;
-let docs = [];
+let docs = [], USAGE = null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fmtSize = b => b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' МБ' : Math.max(1, Math.round(b / 1024)) + ' КБ';
@@ -134,6 +150,29 @@ async function load() {
   if (error) throw error;
   docs = data || [];
   render();
+  loadUsage();
+}
+/* Сколько места занято на бесплатном тарифе (файлы — 1 ГБ, база — 500 МБ) */
+async function loadUsage() {
+  const { data, error } = await sb.rpc('usage_stats');
+  if (error || !data) { USAGE = null; $('usageBox').hidden = true; return; } // обновление 6 ещё не поставлено
+  USAGE = data;
+  const fmtBig = b => b >= 1073741824 ? String(+(b / 1073741824).toFixed(2)).replace('.', ',') + ' ГБ'
+    : b >= 10485760 ? Math.round(b / 1048576).toLocaleString('ru-RU') + ' МБ' : fmtSize(b);
+  const row = (title, sub, used, limit) => {
+    const p = limit ? used / limit : 0, cls = p >= 0.95 ? 'crit' : p >= 0.8 ? 'warn' : '';
+    return `<div class="u-row"><span>${title}<span class="u-sub">${sub}</span></span>
+      <span class="u-track" title="${Math.round(p * 100)}%"><i class="${cls}" style="width:${Math.min(100, Math.max(p * 100, used ? 1 : 0))}%"></i></span>
+      <span class="u-val"><b class="${cls}">${fmtBig(used)}</b> из ${fmtBig(limit)} · ${Math.round(p * 100)}%</span></div>`;
+  };
+  const worst = Math.max(USAGE.files / USAGE.files_limit, USAGE.db / USAGE.db_limit);
+  $('usageBox').innerHTML = '<h3>💾 Место на сервере</h3>'
+    + row('📁 Файлы', `чертежи ${fmtBig(USAGE.drawings)} · документы ${fmtBig(USAGE.documents)}`, USAGE.files, USAGE.files_limit)
+    + row('🗄 База', 'заказы, история, пользователи', USAGE.db, USAGE.db_limit)
+    + (worst >= 0.8
+      ? `<div class="u-note warn">⚠ Место заканчивается (${Math.round(worst * 100)}%). Удалите ненужные файлы — иначе новые чертежи и документы перестанут загружаться. Бот уже предупредил администратора.</div>`
+      : '<div class="u-note">Бесплатный тариф. Когда будет занято 80%, бот предупредит администратора в Telegram.</div>');
+  $('usageBox').hidden = false;
 }
 function render() {
   const q = $('q').value.trim().toLowerCase();
@@ -164,6 +203,9 @@ async function upload(files) {
     const line = document.createElement('div');
     box.prepend(line);
     if (f.size > MAX) { line.innerHTML = `<span class="err">✕ ${esc(f.name)} — больше 50 МБ</span>`; continue; }
+    if (USAGE && USAGE.files + f.size > USAGE.files_limit) {
+      line.innerHTML = `<span class="err">✕ ${esc(f.name)} — не хватает места на сервере. Удалите ненужные файлы.</span>`; continue;
+    }
     line.textContent = `⏳ ${f.name}…`;
     const path = storagePath(f.name);
     const up = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream' });
@@ -174,6 +216,7 @@ async function upload(files) {
       line.innerHTML = `<span class="err">✕ ${esc(f.name)}: ${esc(errText(ins.error))}</span>`; continue;
     }
     line.textContent = `✓ ${f.name}`;
+    if (USAGE) USAGE.files += f.size;
   }
   await load();
 }

@@ -66,6 +66,10 @@
   .cal-grid .day .dot.late { background: var(--danger); }
   .cal-legend { margin-top: 8px; font-size: 11px; color: var(--muted); display: flex; gap: 10px; justify-content: center; }
   .cal-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+  .cal-open { display: block; text-align: center; margin-top: 8px; font-size: 12.5px; font-weight: 600; color: var(--blue-dark); text-decoration: none; }
+  .cal-open:hover { text-decoration: underline; }
+  tr.main.flash td { animation: rowFlash 2.6s ease-out; }
+  @keyframes rowFlash { 0%, 35% { background: #fde68a; } 100% { background: transparent; } }
 
   /* Панель инструментов — отдельной строкой под шапкой */
   .toolbar-row { background: var(--card); padding: 12px 28px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 4px rgba(30,60,90,.06); }
@@ -424,6 +428,7 @@ document.addEventListener('DOMContentLoaded', function () {
       <span><i style="background:var(--danger)"></i> просрочен</span>
       <span><i style="background:var(--blue)"></i> сегодня</span>
     </div>
+    <a href="calendar.html" class="cal-open rw">Открыть календарь сроков →</a>
   </aside>
 
 </header>
@@ -451,6 +456,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <span class="tb-sp"></span>
     <div class="user-box">
       <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
+      <a href="calendar.html" class="rw">📅 Сроки</a>
       <a href="analytics.html" class="rw">📊 Аналитика</a>
       <a href="documents.html" class="rw">📁 Документы</a>
       <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
@@ -896,9 +902,10 @@ function save() {
   pendingSaves++; setSaveState('saving');
   syncChain = syncChain
     .then(() => pushToServer(body))
-    .then(() => {
+    .then(stamps => {
       pendingSaves--;
-      body.upsert.forEach(o => serverStamp.set(o.id, '')); // при следующем открытии докачаем свежую версию
+      // запоминаем, какая версия теперь на сервере — при следующем открытии её не нужно перекачивать
+      body.upsert.forEach(o => serverStamp.set(o.id, (stamps && stamps.get(o.id)) || ''));
       body.delete.forEach(id => serverStamp.delete(id));
       writeCacheSoon();
       if (!pendingSaves) setSaveState('ok');
@@ -916,10 +923,12 @@ function save() {
     });
 }
 async function pushToServer(body) {
+  const stamps = new Map();
   for (let i = 0; i < body.upsert.length; i += 50) {
     const rows = body.upsert.slice(i, i + 50).map(o => ({ id: o.id, data: o }));
-    const { error } = await sb.from('orders').upsert(rows);
+    const { data, error } = await sb.from('orders').upsert(rows).select('id, updated_at');
     if (error) throw error;
+    (data || []).forEach(r => stamps.set(r.id, r.updated_at));
   }
   for (let i = 0; i < body.delete.length; i += 200) {
     const ids = body.delete.slice(i, i + 200);
@@ -935,6 +944,7 @@ async function pushToServer(body) {
     const { error } = await sb.storage.from(BUCKET).remove(body.removeFiles);
     if (error) console.warn('Не удалось удалить старые чертежи', error);
   }
+  return stamps;
 }
 async function stillVerified() {
   try { const { data } = await sb.rpc('my_profile'); return !!(data && data.verified); } catch (e) { return true; }
@@ -1321,7 +1331,7 @@ function render() {
       .concat(NOTES.map(n => `<option ${o.notes === n ? 'selected' : ''}>${n}</option>`)).join('');
     const stOpts = STATUSES.map(s => `<option ${o.status === s ? 'selected' : ''}>${s}</option>`).join('');
 
-    return `<tr class="main">
+    return `<tr class="main" data-oid="${o.id}">
       <td class="num-col">${idx + 1}</td>
       <td class="nowrap"><span ${CE} class="cust" data-f="customer" data-id="${o.id}">${esc(o.customer || '—')}</span></td>
       <td class="nowrap">${dateCellHtml(o.drawDate, 'drawDate', o.id)}</td>
@@ -2387,6 +2397,26 @@ function saveOrder() {
   save(); closeModal(); render();
 }
 
+/* ---------- Переход к заказу по ссылке app.html#order=<номер> (из календаря сроков) ---------- */
+function focusOrderFromHash() {
+  const m = /^#order=([^&]+)$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const id = decodeURIComponent(m[1]);
+  const o = orders.find(x => String(x.id) === id);
+  if (!o) { alert('Этот заказ не найден — возможно, его удалили.'); return; }
+  ['search', 'filterStatus', 'filterCust', 'filterMonth'].forEach(f => { document.getElementById(f).value = ''; });
+  yearFilter = null;
+  if (GROUP) { groupState[(o.drawDate || '').slice(0, 7) || 'none'] = true; saveGroups(); }
+  render();
+  const tr = document.querySelector(`tr.main[data-oid="${CSS.escape(String(o.id))}"]`);
+  if (!tr) return;
+  tr.scrollIntoView({ block: 'center' });
+  tr.classList.add('flash');
+  setTimeout(() => tr.classList.remove('flash'), 2700);
+}
+window.addEventListener('hashchange', () => { if (orders.length) focusOrderFromHash(); });
+
 /* ---------- Календарь (мини, в шапке) ---------- */
 function renderCalendar() {
   const now = new Date();
@@ -2442,7 +2472,7 @@ window.addEventListener('resize', () => { fitSpecRows(); updateTableFit(); });
 window.addEventListener('focus', () => { if (Date.now() - lastRefresh > 30000) refreshFromServer(); });
 setInterval(() => { if (!RO && rtStatus !== 'SUBSCRIBED') refreshFromServer(); }, 120000);
 setInterval(() => { if (RO) refreshFromServer(); }, 60000);
-load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswordModal(true); startRealtime(); })
+load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswordModal(true); startRealtime(); focusOrderFromHash(); })
   .catch(e => {
     if (orders.length) { // показаны заказы из памяти — сайт работает, просто нет связи
       render();

@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Календарь сроков — Пчела</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  :root {
+    --bg: #f2f7fb; --card: #fff; --text: #1e293b; --muted: #5b6b80; --line: #e2ecf5; --border: #d5e1ec;
+    --blue: #3b82f6; --blue-dark: #1d4ed8; --blue-soft: #dbeafe; --danger: #dc2626; --danger-soft: #fee2e2;
+    --weekend: #f7f9fc; --other: #fafbfd; --bar: #257de0; --track: #eef3f8;
+    --s-run: #3b82f6; --s-wait: #94a3b8; --s-hold: #dc2626; --s-ready: #22c55e; --s-ship: #16a34a; --s-paid: #166534;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #9aa6b5; --line: #232c3a; --border: #2b3442;
+    --blue: #3b82f6; --blue-dark: #6ea8fe; --blue-soft: #1c3557; --danger: #f87171; --danger-soft: #3f1d1d;
+    --weekend: #131820; --other: #12161d; --bar: #338ced; --track: #1c232e;
+    --s-wait: #64748b; --s-hold: #f87171; --s-ready: #4ade80; --s-ship: #22c55e; --s-paid: #15803d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); }
+  header { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 24px; color: var(--blue-dark); }
+  header a { color: var(--blue-dark); font-weight: 600; text-decoration: none; font-size: 14px; }
+  header .sp { flex: 1; }
+  select, button { padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: var(--card); color: var(--text); }
+  button { cursor: pointer; font-weight: 600; }
+  button.on { background: var(--blue-soft); color: var(--blue-dark); border-color: var(--blue); }
+  main { max-width: 1500px; margin: 18px auto; padding: 0 20px; }
+  [hidden] { display: none !important; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .tile { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; }
+  .tile .lbl { font-size: 13px; color: var(--muted); }
+  .tile .num { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tile .num small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 6px; }
+  .tile.late { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); cursor: pointer; }
+  .tile.late .num { color: var(--danger); }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin-bottom: 8px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .card h2 .sub { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+  .late-card { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+  .late-list { display: flex; flex-direction: column; }
+  .late-row { display: grid; grid-template-columns: 92px 64px minmax(0, 1.6fr) minmax(0, 1fr) 70px 150px 60px; gap: 10px; align-items: center;
+              padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13.5px; text-decoration: none; color: inherit; border-radius: 6px; }
+  .late-row:last-child { border-bottom: none; }
+  .late-row:hover { background: var(--danger-soft); }
+  .late-row .badge { background: var(--danger); color: #fff; border-radius: 6px; padding: 2px 6px; font-size: 12px; font-weight: 700; text-align: center; white-space: nowrap; }
+  .late-row .part { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .late-row .muted, .muted { color: var(--muted); }
+  .late-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .num-r { text-align: right; font-variant-numeric: tabular-nums; }
+  .more-btn { margin-top: 6px; font-size: 13px; padding: 5px 10px; }
+
+  .ctrl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .ctrl .range { font-size: 17px; font-weight: 700; margin: 0 6px; min-width: 210px; }
+  .ctrl .sp { flex: 1; }
+  .ctrl label { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; }
+
+  /* Сетка: 7 дней + итог недели */
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 108px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--card); }
+  .cal .dow { background: var(--blue-soft); color: var(--blue-dark); font-size: 12px; font-weight: 700; text-transform: uppercase; padding: 7px 8px; }
+  .day { border-top: 1px solid var(--line); border-left: 1px solid var(--line); min-height: 118px; padding: 5px 6px 6px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .day.first { border-left: none; }
+  .day.we { background: var(--weekend); }
+  .day.out { background: var(--other); }
+  .day.out .dnum { color: var(--muted); opacity: .6; }
+  .day.today { box-shadow: inset 0 0 0 2px var(--blue); }
+  .day.past .dnum { color: var(--muted); }
+  .dhead { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
+  .dnum { font-weight: 700; font-size: 14px; }
+  .day.today .dnum { background: var(--blue); color: #fff; border-radius: 6px; padding: 0 6px; }
+  .dmeta { font-size: 11.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .load { height: 4px; background: var(--track); border-radius: 2px; overflow: hidden; margin-bottom: 2px; }
+  .load i { display: block; height: 100%; background: var(--bar); border-radius: 2px; }
+  .chip { display: block; text-decoration: none; color: inherit; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--s-wait);
+          border-radius: 6px; padding: 3px 6px; font-size: 12.5px; line-height: 1.3; min-width: 0; }
+  .chip:hover { border-color: var(--blue); }
+  .chip b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip span { display: block; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip.late { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, transparent); border-left-color: var(--danger); }
+  .chip.late span { color: var(--danger); font-weight: 600; }
+  .chip.done { opacity: .55; }
+  .chip.done b { text-decoration: line-through; text-decoration-thickness: 1px; }
+  .chip.s-run { border-left-color: var(--s-run); } .chip.s-wait { border-left-color: var(--s-wait); }
+  .chip.s-hold { border-left-color: var(--s-hold); } .chip.s-ready { border-left-color: var(--s-ready); }
+  .chip.s-ship { border-left-color: var(--s-ship); } .chip.s-paid { border-left-color: var(--s-paid); }
+  .chip.late { border-left-color: var(--danger); }
+  .more { font-size: 12px; color: var(--blue-dark); background: none; border: none; padding: 2px 0; text-align: left; }
+  .week { border-top: 1px solid var(--line); border-left: 1px solid var(--line); padding: 8px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--blue-soft) 35%, var(--card)); }
+  .week b { display: block; font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .week .wl { margin-top: 6px; height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
+  .week .wl i { display: block; height: 100%; background: var(--bar); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+  /* Телефон: список по дням */
+  .agenda { display: none; }
+  .ag-day { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
+  .ag-day.today { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+  .ag-day h3 { font-size: 14px; display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .ag-day h3 span { font-weight: 400; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .ag-day .chip { margin-top: 4px; }
+  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  @media (max-width: 900px) {
+    header { padding: 12px 14px; }
+    main { padding: 0 8px; margin: 10px auto; }
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .tile { padding: 10px 12px; } .tile .num { font-size: 21px; }
+    .cal, .legend { display: none; }
+    .agenda { display: block; }
+    .ctrl .range { min-width: 0; font-size: 15px; width: 100%; order: -1; margin: 0; }
+    .late-row { grid-template-columns: 70px minmax(0, 1fr) 54px; gap: 6px; }
+    .late-row .c-date, .late-row .c-cust, .late-row .c-qty, .late-row .c-st { display: none; }
+    .late-row .part { white-space: normal; }
+  }
+</style>
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('pchela_theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+})();
+function toggleTheme() {
+  var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('pchela_theme', t); } catch (e) {}
+  document.getElementById('themeBtn').textContent = t === 'dark' ? '☀️' : '🌙';
+}
+</script>
+</head>
+<body>
+<header>
+  <h1>📅 Календарь сроков</h1>
+  <a href="app.html">← к заказам</a>
+  <span class="sp"></span>
+  <span class="muted" id="state" style="font-size:13px"></span>
+  <button id="themeBtn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
+</header>
+<main>
+  <div id="loading" class="empty">Загрузка…</div>
+  <div id="content" hidden>
+    <section class="tiles" id="tiles"></section>
+
+    <section class="card late-card" id="lateCard" hidden>
+      <h2>🔴 Просрочено <span class="sub" id="lateSub"></span></h2>
+      <div class="late-list" id="lateList"></div>
+      <button class="more-btn" id="lateMore" hidden></button>
+    </section>
+
+    <div class="ctrl">
+      <button onclick="shift(-1)" title="Назад">‹</button>
+      <button onclick="goToday()">Сегодня</button>
+      <button onclick="shift(1)" title="Вперёд">›</button>
+      <span class="range" id="range"></span>
+      <span class="seg">
+        <button data-view="week" onclick="setView('week')">Неделя</button>
+        <button data-view="4w" onclick="setView('4w')">4 недели</button>
+        <button data-view="month" onclick="setView('month')">Месяц</button>
+      </span>
+      <span class="sp"></span>
+      <select id="fCust"><option value="">Все заказчики</option></select>
+      <label><input type="checkbox" id="fDone"> показывать готовые и отгруженные</label>
+    </div>
+
+    <div class="cal" id="cal"></div>
+    <div class="agenda" id="agenda"></div>
+    <div class="legend">
+      <span><i style="background:var(--danger)"></i>просрочен</span>
+      <span><i style="background:var(--s-run)"></i>в работе</span>
+      <span><i style="background:var(--s-wait)"></i>ожидание</span>
+      <span><i style="background:var(--s-hold)"></i>остановлен</span>
+      <span><i style="background:var(--s-ready)"></i>готов к отгрузке</span>
+      <span><i style="background:var(--bar)"></i>полоска — нормочасы, которые надо сдать в этот день</span>
+    </div>
+    <p class="note">Заказ стоит в дне своего срока сдачи. Нажмите на заказ — откроется таблица заказов на нём. Часы — нормочасы заказа (Тшт × кол-во).</p>
+
+    <section class="card" id="noDueCard" hidden style="margin-top:14px">
+      <h2>Без срока <span class="sub">заказы в работе, у которых не указан срок сдачи</span></h2>
+      <div class="late-list" id="noDueList"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const CLOSED = ['Готов к отгрузке', 'Отгружено', 'Оплачено'];
+const ST_CLASS = { 'В работе': 's-run', 'Ожидание': 's-wait', 'Остановлен': 's-hold', 'Готов к отгрузке': 's-ready', 'Отгружено': 's-ship', 'Оплачено': 's-paid' };
+const DOW = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const DOW_FULL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+const MON_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const MON_FULL = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const errText = e => (e && (e.message || e.error_description)) || String(e);
+const hrs = v => (Math.round(v * 10) / 10).toLocaleString('ru-RU');
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
+}
+const ordersWord = n => `${n} ${plural(n, 'заказ', 'заказа', 'заказов')}`;
+
+let orders = [], ME = null, lastLoad = 0;
+let view = 'week', anchor = new Date(), expanded = new Set(), showAllLate = false;
+try { view = localStorage.getItem('pchela_cal_view') || '4w'; } catch (e) { view = '4w'; }
+if (!['week', '4w', 'month'].includes(view)) view = '4w';
+
+/* ---------- Даты (без часовых поясов: только «ГГГГ-ММ-ДД») ---------- */
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function parse(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const monday = d => addDays(d, -((d.getDay() + 6) % 7));
+const daysBetween = (a, b) => Math.round((b - a) / 86400000);
+const todayD = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
+const shortDate = d => `${d.getDate()} ${MON_GEN[d.getMonth()]}`;
+
+function orderTime(o) { return (o.parts || []).reduce((s, p) => s + (+p.tmin || 0) * (+p.qty || 1) / 60, 0); }
+
+/* ---------- Загрузка: как на странице заказов — из памяти браузера + только изменения ---------- */
+async function withRetry(fn, tries = 3) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); } catch (e) { last = e; await new Promise(r => setTimeout(r, 900 * (i + 1))); }
+  }
+  throw last;
+}
+const cacheKey = () => 'pchela_cache_1_' + ME.id;
+function readCache() {
+  try { const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null'); return c && c.v === 1 && c.rows ? c : null; }
+  catch (e) { return null; }
+}
+async function guard() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { location.href = 'index.html'; return false; }
+  const { data: me, error } = await sb.rpc('my_profile');
+  if (error) throw error;
+  if (!me || !me.verified) { location.href = 'index.html'; return false; }
+  if (!['admin', 'worker'].includes(me.role)) { location.href = 'app.html'; return false; }
+  ME = me;
+  return true;
+}
+async function loadOrders() {
+  const cache = readCache();
+  const known = new Map(cache ? Object.entries(cache.rows).map(([id, r]) => [+id, r]) : []);
+  if (cache && !orders.length) { orders = [...known.values()].map(r => r.d); showContent(); render(); $('state').textContent = 'Проверяю обновления…'; }
+  const stamps = await withRetry(async () => {
+    const all = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from('orders').select('id, updated_at').order('id').range(from, from + 999);
+      if (error) throw error;
+      all.push(...data);
+      if (data.length < 1000) break;
+    }
+    return all;
+  });
+  const need = stamps.filter(r => !known.has(r.id) || known.get(r.id).u !== r.updated_at).map(r => r.id);
+  for (let i = 0; i < need.length; i += 100) {
+    const ids = need.slice(i, i + 100);
+    const rows = await withRetry(async () => {
+      const { data, error } = await sb.from('orders').select('id, updated_at, data').in('id', ids);
+      if (error) throw error;
+      return data;
+    });
+    rows.forEach(r => known.set(r.id, { u: r.updated_at, d: r.data }));
+  }
+  const alive = new Set(stamps.map(r => r.id));
+  const rows = {};
+  known.forEach((r, id) => { if (alive.has(id)) rows[id] = r; });
+  orders = Object.values(rows).map(r => r.d);
+  if (need.length || (cache && Object.keys(cache.rows).length !== Object.keys(rows).length) || !cache) {
+    try {
+      let rates = cache ? cache.rates : null;
+      if (!rates) { const { data } = await sb.from('settings').select('value').eq('key', 'rates').maybeSingle(); rates = (data && data.value) || {}; }
+      localStorage.setItem(cacheKey(), JSON.stringify({ v: 1, rows, rates }));
+    } catch (e) { /* память браузера переполнена — не страшно */ }
+  }
+  lastLoad = Date.now();
+  $('state').textContent = '';
+}
+
+/* ---------- Отбор ---------- */
+function visible() {
+  const cust = $('fCust').value, withDone = $('fDone').checked;
+  return orders.filter(o => (!cust || (o.customer || '') === cust) && (withDone || !CLOSED.includes(o.status)));
+}
+function chip(o, today) {
+  const due = parse(o.due), done = CLOSED.includes(o.status);
+  const late = !done && due && due < today;
+  const lateDays = late ? daysBetween(due, today) : 0;
+  const t = orderTime(o);
+  const tip = `${o.part}\nЗаказчик: ${o.customer || '—'}\nКол-во: ${o.qty || 1} шт.\nСтатус: ${o.status || '—'}\nСрок: ${due ? shortDate(due) : '—'}${late ? ` (просрочен на ${lateDays} дн.)` : ''}\nНормочасы: ${hrs(t)} ч`;
+  const sub = late ? `просрочен на ${lateDays} дн. · ${o.customer || '—'}` : `${o.customer || '—'} · ${o.qty || 1} шт.${t ? ' · ' + hrs(t) + ' ч' : ''}`;
+  return `<a class="chip ${ST_CLASS[o.status] || 's-wait'}${late ? ' late' : ''}${done ? ' done' : ''}" href="app.html#order=${encodeURIComponent(o.id)}" title="${esc(tip)}">`
+    + `<b>${esc(o.part || 'без названия')}</b><span>${esc(sub)}</span></a>`;
+}
+function rangeOf() {
+  if (view === 'week') { const s = monday(anchor); return { start: s, end: addDays(s, 6) }; }
+  if (view === '4w') { const s = monday(anchor); return { start: s, end: addDays(s, 27) }; }
+  const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
+  return { start: monday(first), end: addDays(monday(last), 6), month: anchor.getMonth() };
+}
+
+function render() {
+  const today = todayD(), tIso = iso(today);
+  const list = visible();
+  const open = list.filter(o => !CLOSED.includes(o.status));
+
+  // Плитки
+  const late = open.filter(o => o.due && o.due < tIso).sort((a, b) => a.due.localeCompare(b.due) || (a.part || '').localeCompare(b.part || '', 'ru'));
+  const nowList = open.filter(o => o.due === tIso);
+  const sunday = iso(addDays(monday(today), 6));
+  const week = open.filter(o => o.due && o.due >= tIso && o.due <= sunday);
+  const noDue = open.filter(o => !o.due);
+  const sumH = a => a.reduce((s, o) => s + orderTime(o), 0);
+  $('tiles').innerHTML = [
+    ['late', 'Просрочено', late.length, sumH(late)],
+    ['', 'Сдать сегодня', nowList.length, sumH(nowList)],
+    ['', 'До конца недели (с сегодня)', week.length, sumH(week)],
+    ['', 'Без срока', noDue.length, sumH(noDue)],
+  ].map(([c, l, n, h]) => `<div class="tile ${c}"${c ? ' onclick="document.getElementById(\'lateCard\').scrollIntoView({behavior:\'smooth\'})"' : ''}>`
+    + `<div class="lbl">${l}</div><div class="num">${n}<small>${hrs(h)} ч</small></div></div>`).join('');
+
+  // Просроченные — отдельным списком: их видно, даже если неделя давно прошла
+  $('lateCard').hidden = !late.length;
+  $('lateSub').textContent = late.length ? `${ordersWord(late.length)} · ${hrs(sumH(late))} нормочасов · сначала самые старые` : '';
+  const LIM = 8;
+  $('lateList').innerHTML = (showAllLate ? late : late.slice(0, LIM)).map(o => {
+    const d = parse(o.due);
+    return `<a class="late-row" href="app.html#order=${encodeURIComponent(o.id)}" title="Открыть в таблице заказов">
+      <span class="badge">−${daysBetween(d, today)} дн.</span>
+      <span class="c-date muted">${d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })}</span>
+      <span class="part">${esc(o.part || 'без названия')}</span>
+      <span class="c-cust muted">${esc(o.customer || '—')}</span>
+      <span class="c-qty muted num-r">${esc(o.qty || 1)} шт.</span>
+      <span class="c-st muted">${esc(o.status || '—')}</span>
+      <span class="num-r">${hrs(orderTime(o))} ч</span></a>`;
+  }).join('');
+  $('lateMore').hidden = late.length <= LIM;
+  $('lateMore').textContent = showAllLate ? 'Свернуть' : `Показать все ${late.length}`;
+
+  // Без срока
+  $('noDueCard').hidden = !noDue.length;
+  $('noDueList').innerHTML = noDue.map(o => `<a class="late-row" href="app.html#order=${encodeURIComponent(o.id)}">
+      <span class="muted">—</span><span class="c-date"></span><span class="part">${esc(o.part || 'без названия')}</span>
+      <span class="c-cust muted">${esc(o.customer || '—')}</span><span class="c-qty muted num-r">${esc(o.qty || 1)} шт.</span>
+      <span class="c-st muted">${esc(o.status || '—')}</span><span class="num-r">${hrs(orderTime(o))} ч</span></a>`).join('');
+
+  // Календарь
+  const { start, end, month } = rangeOf();
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  $('range').textContent = view === 'month' ? `${MON_FULL[month]} ${anchor.getFullYear()}`
+    : `${shortDate(start)} — ${shortDate(end)} ${end.getFullYear()}`;
+  const byDay = new Map();
+  list.forEach(o => { if (o.due) { if (!byDay.has(o.due)) byDay.set(o.due, []); byDay.get(o.due).push(o); } });
+  byDay.forEach(a => a.sort((x, y) => (CLOSED.includes(x.status) - CLOSED.includes(y.status)) || orderTime(y) - orderTime(x)));
+  const openOf = a => (a || []).filter(o => !CLOSED.includes(o.status));
+  const days = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) days.push(d);
+  const dayH = d => sumH(openOf(byDay.get(iso(d))));
+  const maxDay = Math.max(1, ...days.map(dayH));
+  const weeks = [];
+  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  const maxWeek = Math.max(1, ...weeks.map(w => w.reduce((s, d) => s + dayH(d), 0)));
+  const LIMIT = view === 'week' ? 99 : 4;
+
+  let html = DOW.map(d => `<div class="dow">${d}</div>`).join('') + '<div class="dow">Неделя</div>';
+  weeks.forEach(w => {
+    w.forEach((d, i) => {
+      const k = iso(d), items = byDay.get(k) || [], op = openOf(items), h = sumH(op);
+      const cls = ['day', i === 0 ? 'first' : '', i >= 5 ? 'we' : '', month !== undefined && d.getMonth() !== month ? 'out' : '',
+        k === tIso ? 'today' : '', d < today ? 'past' : ''].filter(Boolean).join(' ');
+      const shown = expanded.has(k) ? items : items.slice(0, LIMIT);
+      html += `<div class="${cls}"><div class="dhead"><span class="dnum">${d.getDate()}${d.getDate() === 1 || (i === 0 && w === weeks[0]) ? ' ' + MON_GEN[d.getMonth()].slice(0, 3) : ''}</span>`
+        + (op.length ? `<span class="dmeta" title="Открытых заказов со сроком в этот день и их нормочасы">${op.length} · ${hrs(h)} ч</span>` : '') + '</div>'
+        + (op.length ? `<div class="load" title="${hrs(h)} нормочасов"><i style="width:${Math.max(3, h / maxDay * 100)}%"></i></div>` : '')
+        + shown.map(o => chip(o, today)).join('')
+        + (items.length > LIMIT ? `<button class="more" onclick="toggleDay('${k}')">${expanded.has(k) ? 'свернуть' : '+ ещё ' + (items.length - LIMIT)}</button>` : '')
+        + '</div>';
+    });
+    const wo = w.flatMap(d => openOf(byDay.get(iso(d)))), wh = sumH(wo);
+    html += `<div class="week" title="Сколько сдавать за эту неделю"><b>${wo.length ? ordersWord(wo.length) : '—'}</b>${wo.length ? hrs(wh) + ' нормочасов' : 'сроков нет'}`
+      + (wo.length ? `<div class="wl"><i style="width:${Math.max(3, wh / maxWeek * 100)}%"></i></div>` : '') + '</div>';
+  });
+  $('cal').innerHTML = html;
+
+  // Телефон: только дни, в которые что-то сдавать
+  const ag = days.filter(d => (byDay.get(iso(d)) || []).length).map(d => {
+    const k = iso(d), items = byDay.get(k), op = openOf(items);
+    return `<div class="ag-day${k === tIso ? ' today' : ''}"><h3>${DOW_FULL[(d.getDay() + 6) % 7]}, ${shortDate(d)}${k === tIso ? ' — сегодня' : ''}`
+      + `<span>${op.length ? ordersWord(op.length) + ' · ' + hrs(sumH(op)) + ' ч' : 'всё сдано'}</span></h3>${items.map(o => chip(o, today)).join('')}</div>`;
+  }).join('');
+  $('agenda').innerHTML = ag || '<div class="empty">В эти дни сроков нет</div>';
+}
+
+function toggleDay(k) { expanded.has(k) ? expanded.delete(k) : expanded.add(k); render(); }
+function setView(v) { view = v; try { localStorage.setItem('pchela_cal_view', v); } catch (e) {} render(); }
+function goToday() { anchor = new Date(); render(); }
+function shift(dir) {
+  if (view === 'month') anchor = new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1);
+  else anchor = addDays(anchor, dir * (view === 'week' ? 7 : 28));
+  render();
+}
+function fillCustomers() {
+  const cur = $('fCust').value;
+  const custs = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+  $('fCust').innerHTML = '<option value="">Все заказчики</option>' + custs.map(c => `<option ${c === cur ? 'selected' : ''} value="${esc(c)}">${esc(c)}</option>`).join('');
+}
+function showContent() { fillCustomers(); $('loading').hidden = true; $('content').hidden = false; }
+
+$('fCust').addEventListener('change', render);
+$('fDone').addEventListener('change', render);
+$('lateMore').addEventListener('click', () => { showAllLate = !showAllLate; render(); });
+document.addEventListener('DOMContentLoaded', () => {
+  $('themeBtn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙';
+});
+// вернулись на вкладку — докачать изменения (не чаще раза в минуту)
+window.addEventListener('focus', () => {
+  if (!ME || Date.now() - lastLoad < 60000) return;
+  lastLoad = Date.now();
+  loadOrders().then(() => { fillCustomers(); render(); }).catch(() => {});
+});
+// в полночь «сегодня» меняется
+setInterval(() => { if (ME && orders.length) render(); }, 10 * 60000);
+
+guard().then(async ok => {
+  if (!ok) return;
+  await loadOrders();
+  showContent();
+  render();
+}).catch(e => {
+  if (orders.length) { $('state').textContent = '⚠ Нет связи с сервером — показаны заказы с прошлого раза'; return; }
+  $('loading').innerHTML = `Не удалось загрузить: ${esc(errText(e))}<br><br><button onclick="location.reload()">Повторить</button>`;
+});
+</script>
+</body>
+</html>
