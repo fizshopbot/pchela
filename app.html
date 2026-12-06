@@ -223,7 +223,7 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
 
 
   /* Аккаунт в шапке и индикатор сохранения */
-  .user-box { display: flex; gap: 8px; align-items: center; padding-left: 14px; border-left: 1px solid var(--border); }
+  .user-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-left: 14px; border-left: 1px solid var(--border); }
   .user-box .u-who { font-size: 14px; white-space: nowrap; }
   .user-box .u-role { font-size: 13px; color: var(--muted); }
   .user-box a, .user-box button { padding: 7px 12px; font-size: 13px; border-radius: 8px; text-decoration: none; }
@@ -254,6 +254,36 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   body.ro .op, body.ro .asm-btn, body.ro .date-cell { cursor: default; pointer-events: none; }
   body.ro select.status-select, body.ro select.note-select { appearance: none; -webkit-appearance: none; }
   
+  /* ===================== Телефон ===================== */
+  .m-only { display: none; }
+  @media (max-width: 760px) {
+    header { padding: 12px 12px; gap: 10px; }
+    .brand { min-width: 0; gap: 10px; }
+    .brand svg { width: 50px; height: 50px; }
+    .brand h1 { font-size: 24px; }
+    .brand .sub { font-size: 11px; max-width: 200px; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; flex: none; }
+    .stat { min-width: 0; padding: 6px 2px; border-radius: 10px; }
+    .stat .num { font-size: 18px; }
+    .stat .lbl { font-size: 10px; white-space: normal; line-height: 1.15; margin-top: 2px; }
+    .m-only { display: inline-block; }
+    .extra-btn { width: 100%; }
+    header .rate-panel, header .mini-cal { display: none; width: 100%; min-width: 0; }
+    header.show-extra .rate-panel, header.show-extra .mini-cal { display: block; }
+    .toolbar-row { padding: 10px 12px; gap: 8px; }
+    .toolbar-row input, .toolbar-row select { flex: 1 1 150px; min-width: 0; }
+    .toolbar-row button { padding: 7px 10px; font-size: 13px; }
+    .save-state { margin-left: 0; width: 100%; }
+    .user-box { width: 100%; padding-left: 0; border-left: none; border-top: 1px solid var(--border); padding-top: 8px; }
+    .user-box .u-who { width: 100%; }
+    main { padding: 0 6px; margin: 10px auto; }
+    .modal { padding: 16px 14px; width: 96vw; }
+    .spec-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+    .spec-inner { min-width: 860px; }
+    .modal .btns { flex-wrap: wrap; }
+    .modal .btns button { flex: 1 1 auto; }
+  }
+
   /* ===================== Тёмная тема ===================== */
   html[data-theme="dark"] { color-scheme: dark; }
   html[data-theme="dark"] input, html[data-theme="dark"] select:not(.status-select), html[data-theme="dark"] textarea {
@@ -338,6 +368,8 @@ document.addEventListener('DOMContentLoaded', function () {
       <div class="sub">диспетчеризация металлообрабатывающего производства</div>
     </div>
   </div>
+
+  <button class="secondary m-only extra-btn" onclick="this.closest('header').classList.toggle('show-extra')">📅 Календарь<span class="rw"> и нормочасы</span></button>
 
   <section class="stats">
     <div class="stat"><div class="num" id="stTotal">0</div><div class="lbl">Всего заказов</div></div>
@@ -458,8 +490,10 @@ document.addEventListener('DOMContentLoaded', function () {
     <div class="form-row">
       <label>Спецификация (позиции заказа): тип, наименование, кол-во, материал/кооп ₽, Тшт, мин, марка, диаметр, длина мм.
         Маршрут операций задаётся каждой детали отдельно — через «Изм.» позиции в таблице.</label>
+      <div class="spec-scroll"><div class="spec-inner">
       <div class="sp-head"><span>Наименование</span><span>Тип</span><span>Кол-во</span><span>Материал/кооп, ₽</span><span>Тшт, мин</span><span>Марка</span><span>Диаметр</span><span>Длина</span><span></span></div>
       <div class="spec-editor" id="specEditor"></div>
+      </div></div>
     </div>
     <div class="btns">
       <button class="secondary" onclick="closeModal()">Отмена</button>
