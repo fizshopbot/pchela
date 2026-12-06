@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Пчела — диспетчеризация металлообрабатывающего производства</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  :root {
+    --bg: #f2f7fb; --card: #ffffff; --text: #1e293b; --muted: #5b6b80; /* было #94a3b8 — слишком бледно на белом */
+    --blue: #3b82f6; --blue-dark: #1d4ed8; --blue-soft: #dbeafe; --blue-line: #e2ecf5;
+    --green: #22c55e; --green-mid: #16a34a; --green-dark: #15803d;
+    --danger: #ef4444; --border: #e5eef5;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); }
+
+  /* Шапка: бренд + статусы + нормочасы + календарь в одной строке */
+  header { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; box-shadow: 0 1px 4px rgba(30,60,90,.06); }
+  .brand { display: flex; align-items: center; gap: 14px; min-width: 280px; }
+  .brand h1 { font-size: 32px; font-weight: 800; color: var(--blue-dark); }
+  .brand h1 em { color: var(--blue); font-style: normal; }
+  .brand .sub { font-size: 12px; color: var(--muted); margin-top: 2px; max-width: 180px; }
+
+  .stats { display: flex; gap: 14px; flex: 1; justify-content: center; flex-wrap: wrap; margin: 0; }
+  .stat { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px 22px; text-align: center; min-width: 96px; box-shadow: 0 1px 2px rgba(30,60,90,.05); }
+  .stat .num { font-size: 26px; font-weight: 800; color: var(--blue-dark); }
+  .stat .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+  .stat.warn .num { color: var(--danger); }
+
+  /* Панель нормочасов */
+  .rate-panel { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; box-shadow: 0 1px 2px rgba(30,60,90,.05); min-width: 230px; }
+  .rate-panel .ttl { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .rate-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .rate-row:last-child { margin-bottom: 0; }
+  .rate-row .y { font-weight: 800; color: var(--blue-dark); cursor: pointer; user-select: none; min-width: 46px; }
+  .rate-row .y:hover { color: var(--blue); }
+  .rate-row .y.on { color: var(--blue); }
+  .rate-row input { width: 110px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; text-align: center; }
+  .rate-filter-info { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .month-panel { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+  .month-panel .mp-ttl { font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+  .month-panel .mp-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; padding: 2px 0; color: var(--text); }
+  .month-panel .mp-row span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .month-panel .mp-row.empty span:last-child { color: var(--muted); font-weight: 400; }
+  .month-panel .mp-row.total { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 5px; font-weight: 800; }
+
+  /* Мини-календарь в шапке */
+  .mini-cal { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(30,60,90,.05); min-width: 250px; }
+  .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .cal-head .month { font-weight: 700; font-size: 14px; }
+  .cal-head button { padding: 2px 10px; font-size: 14px; background: var(--blue-soft); color: var(--blue-dark); border: none; border-radius: 6px; cursor: pointer; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; text-align: center; }
+  .cal-grid .dow { font-size: 11px; color: var(--muted); padding: 2px 0; font-weight: 700; }
+  .cal-grid .day { position: relative; font-size: 12px; padding: 4px 0; border-radius: 6px; cursor: default; }
+  .cal-grid .day.has-due { background: #f0f7ff; }
+  .cal-grid .day.other { color: #cbd5e1; }
+  .cal-grid .day.today { background: var(--blue); color: #fff; font-weight: 700; }
+  .cal-grid .day .dot { position: absolute; bottom: 1px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; }
+  .cal-grid .day .dot.due { background: var(--blue-dark); }
+  .cal-grid .day .dot.late { background: var(--danger); }
+  .cal-legend { margin-top: 8px; font-size: 11px; color: var(--muted); display: flex; gap: 10px; justify-content: center; }
+  .cal-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+
+  /* Панель инструментов — отдельной строкой под шапкой */
+  .toolbar-row { background: var(--card); padding: 14px 28px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; box-shadow: 0 1px 4px rgba(30,60,90,.06); }
+  .toolbar-row input, .toolbar-row select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: var(--card); }
+  .toolbar-row input { min-width: 190px; }
+  button { padding: 8px 16px; border: 1px solid transparent; border-radius: 8px; background: var(--blue); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+  button:hover { filter: brightness(1.08); }
+  button.secondary { background: var(--card); color: var(--text); border-color: var(--border); }
+  button.danger { background: var(--card); color: var(--danger); border-color: #fecaca; }
+
+  main { max-width: 1750px; margin: 24px auto; padding: 0 20px; }
+
+  .card { background: var(--card); border-radius: 12px; box-shadow: 0 1px 3px rgba(30,60,90,.06); overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; padding: 12px 10px; background: var(--blue-soft); color: var(--blue-dark); font-size: 12px; text-transform: uppercase; white-space: nowrap; }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { background: #cfe3fb; }
+  th .arrow { font-size: 11px; }
+  th.num-col, td.num-col { width: 40px; text-align: center; color: var(--muted); font-weight: 600; }
+  td { padding: 10px; border-bottom: 1px solid var(--blue-line); vertical-align: middle; }
+  tr.main:hover td { background: #f8fbff; }
+  td.nowrap { white-space: nowrap; }
+  .money { font-weight: 600; white-space: nowrap; }
+  .hours { white-space: nowrap; color: #334155; }
+
+  .expander { cursor: pointer; user-select: none; font-size: 32px; line-height: 1; color: var(--blue); margin-right: 10px; display: inline-block; width: 36px; vertical-align: middle; }
+  .order-name { font-weight: 600; white-space: nowrap; }
+  .cust { font-size: 13px; color: #334155; white-space: nowrap; }
+
+  .date-cell { cursor: pointer; border-bottom: 1px dashed transparent; padding: 1px 2px; }
+  .date-cell:hover { border-bottom-color: var(--blue); color: var(--blue); }
+  .date-cell input { border: 1px solid var(--blue); border-radius: 5px; font-size: 13px; padding: 1px 3px; }
+  .days-left { font-size: 12px; color: var(--muted); margin-left: 6px; white-space: nowrap; }
+  .days-left.late { color: var(--danger); font-weight: 700; }
+  .days-left.today { color: var(--blue-dark); font-weight: 700; }
+
+  [contenteditable] { outline: none; border-bottom: 1px dashed transparent; padding: 1px 2px; min-width: 20px; display: inline-block; }
+  [contenteditable]:hover, [contenteditable]:focus { border-bottom-color: var(--blue); background: var(--blue-soft); border-radius: 3px; }
+  .editable-qty { min-width: 34px; text-align: center; }
+
+  .type-badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .type-badge.detail { background: var(--blue-soft); color: var(--blue-dark); }
+  .type-badge.assembly { background: #fef3c7; color: #92400e; }
+
+  .op-chain { display: flex; gap: 4px; flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+  .op { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #475569; background: #f8fafc; border: 1px dashed #cbd5e1; cursor: pointer; flex-shrink: 0; }
+  .op:hover { background: #eef2f7; }
+  .op.done { background: var(--blue-soft); color: var(--blue-dark); border: 1px solid #bfdbfe; }
+  .op.active { background: var(--blue-dark); color: #fff; border: 1px solid var(--blue-dark); }
+  .asm-btn { padding: 4px 12px; border-radius: 999px; font-size: calc(11px * var(--fit, 1)); font-weight: 700; cursor: pointer; border: 1px solid transparent; }
+  .asm-btn.no { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+  .asm-btn.yes { background: var(--green); color: #fff; border-color: var(--green); }
+
+  /* Прогресс: сплошной зелёный */
+  .progress-wrap { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+  .progress { position: relative; height: 16px; flex: 1; min-width: 80px; border-radius: 999px; overflow: hidden; background: #e6f0ea; }
+  .progress .fill { position: absolute; top: 0; left: 0; height: 100%; background: var(--green); border-radius: 999px; transition: width .3s; }
+  .progress .pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; color: var(--text); }
+  .progress.mini { height: 10px; min-width: 70px; }
+
+  /* Статусы: светло-зелёный → насыщенный зелёный → самый тёмный зелёный */
+  .status-select { padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .st-run   { background: var(--blue-soft); color: var(--blue-dark); }
+  .st-wait  { background: #f1f5f9; color: #334155; }
+  .st-hold  { background: #fee2e2; color: var(--danger); }
+  .st-ready { background: #bbf7d0; color: var(--green-dark); border-color: var(--green); }
+  .st-ship  { background: var(--green-mid); color: #fff; border-color: var(--green-mid); }
+  .st-paid  { background: var(--green-dark); color: #fff; border-color: var(--green-dark); }
+
+  .note-select { padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: #fff; max-width: 170px; }
+  .note-select.alert { border-color: var(--danger); color: var(--danger); font-weight: 600; background: #fef2f2; }
+.mark-wrap { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.mark-wrap .mark-select { width: 100%; }
+.form-row .mark-other-input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+.sp-row .mark-other-input { padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; width: 100%; }
+.mark-black { color: #111111; }
+.mark-orange { color: #e07b00; }
+.mark-green { color: #0a8a3a; }
+.mark-blue { color: #1565c0; }
+select.mark-select option { color: inherit; font-weight: 600; }
+td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 600; }
+
+  td .actions { display: flex; gap: 6px; flex-wrap: nowrap; }
+  .actions button { padding: 5px 10px; font-size: 12px; }
+  .btn-edit { background: var(--card); color: var(--text); border-color: var(--border); }
+  .btn-pdf  { background: var(--blue-dark); color: #fff; }
+
+  tr.spec > td { background: #f8fbfe; padding: 8px 10px 12px 20px; }
+  .spec-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .spec-table th { padding: 4px 8px; font-size: 11px; }
+  .spec-table td { padding: 5px 8px; border-bottom: 1px solid var(--blue-line); background: transparent; }
+  .mini-btn { padding: 2px 8px; font-size: 11px; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .mini-btn.pdf { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .mini-btn.pdf.has { background: var(--blue-dark); }
+  .mini-btn.pdf-del { background: #fef2f2; color: var(--danger); border-color: #fecaca; }
+  .part-cur { font-size: calc(11px * var(--fit, 1)); color: var(--muted); white-space: nowrap; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .pdf-ico { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+  .pdf-ico.big { width: 18px; height: 18px; vertical-align: -3px; }
+  .att-badge { display: inline-block; margin-left: 6px; cursor: pointer; line-height: 1; }
+
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(30,50,70,.35); z-index: 10; align-items: center; justify-content: center; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--card); border-radius: 14px; padding: 24px; width: min(720px, 96vw); max-height: 92vh; overflow-y: auto; }
+  .modal h2 { font-size: 17px; margin-bottom: 16px; }
+  .form-row { margin-bottom: 12px; }
+  .form-row > label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .form-row input, .form-row select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+  .modal .btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .ops-editor { border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-top: 4px; }
+  .op-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .op-row:last-child { margin-bottom: 0; }
+  .op-row input { flex: 1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+  .op-row button { padding: 4px 8px; font-size: 12px; background: var(--blue-soft); color: var(--blue-dark); border-radius: 6px; }
+  .op-row .del { color: var(--danger); background: #fef2f2; }
+  .add-op-row { display: flex; gap: 6px; margin-top: 8px; }
+  .add-op-row input { flex: 1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+
+  .spec-editor { border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-top: 4px; }
+  .sp-row { display: grid; grid-template-columns: 2fr 76px 60px 90px 70px 110px 70px 70px 30px; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .sp-row input, .sp-row select { padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; width: 100%; }
+  .sp-head { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: grid; grid-template-columns: 2fr 76px 60px 90px 70px 110px 70px 70px 30px; gap: 6px; }
+  .sp-row button { padding: 4px 8px; font-size: 12px; background: #fef2f2; color: var(--danger); border: none; border-radius: 6px; cursor: pointer; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .late { color: var(--danger); font-weight: 600; }
+
+  /* Шрифт таблицы деталей — увеличен в 1,5 раза; --fit — автоужатие, если строка не помещается */
+  .spec-table { font-size: calc(13.05px * var(--fit, 1)); }
+  .spec-table th { font-size: calc(10.95px * var(--fit, 1)); }
+  .spec-table td input { font-size: calc(13.05px * var(--fit, 1)); }
+  tr.spec .op { font-size: calc(10.95px * var(--fit, 1)); }
+  tr.spec .type-badge { font-size: calc(10.95px * var(--fit, 1)); }
+  tr.spec .pct { font-size: calc(10.05px * var(--fit, 1)); }
+  tr.spec .mini-btn { font-size: calc(10.95px * var(--fit, 1)); }
+
+  /* Название позиции — одной строкой, без выхода за край таблицы */
+  .spec-table td.spec-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spec-table td.route-cell { white-space: nowrap; }
+  .spec-wrap { overflow-x: auto; }
+  .spec-table th { text-align: center; }
+  /* Одинаковые зазоры: PDF ↔ «Изм.» ↔ ✕ */
+  .spec-table td.pdf-cell .mini-btn + .mini-btn { margin-left: 4px; }
+  /* Гистограмма сумм по месяцам */
+  .month-panel .mp-cap { font-size: 11px; color: var(--muted); margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--blue-line); }
+  .month-panel .mp-chart { display: flex; align-items: flex-end; gap: 4px; height: 150px; }
+  .month-panel .mp-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; min-width: 0; }
+  .month-panel .mp-bar { width: 100%; max-width: 34px; background: var(--blue); border-radius: 4px 4px 0 0; position: relative; min-height: 2px; }
+  .month-panel .mp-bar.zero { background: var(--border); }
+  /* Подпись над столбиком — вертикально: горизонтальная «123 тыс» не помещалась в узкий столбик и вылезала */
+  .month-panel .mp-bar .v { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%) rotate(180deg); writing-mode: vertical-rl; font-size: 11px; font-weight: 700; color: var(--blue-dark); white-space: nowrap; line-height: 1; }
+  .month-panel .mp-lbl { font-size: 11px; color: var(--muted); }
+
+
+  /* Аккаунт в шапке и индикатор сохранения */
+  .user-box { display: flex; gap: 8px; align-items: center; padding-left: 14px; border-left: 1px solid var(--border); }
+  .user-box .u-who { font-size: 14px; white-space: nowrap; }
+  .user-box .u-role { font-size: 13px; color: var(--muted); }
+  .user-box a, .user-box button { padding: 7px 12px; font-size: 13px; border-radius: 8px; text-decoration: none; }
+  .user-box a { background: var(--blue-soft); color: var(--blue-dark); font-weight: 600; }
+  .save-state { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .save-state.ok { color: var(--green-dark); }
+  .save-state.err { color: var(--danger); font-weight: 700; }
+  .pw-err { color: var(--danger); font-size: 13px; min-height: 18px; }
+  .load-err { padding: 30px; text-align: center; color: var(--danger); }
+  select:disabled { opacity: 1; cursor: default; }
+  /* Заказчик: только просмотр, без внутренних цен */
+  body.ro .rw, body.ro .c-int { display: none !important; }
+  body.no-sum .c-sum { display: none !important; }
+  body.ro .op, body.ro .asm-btn, body.ro .date-cell { cursor: default; pointer-events: none; }
+  body.ro select.status-select, body.ro select.note-select { appearance: none; -webkit-appearance: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg width="90" height="90" viewBox="0 0 64 64" aria-label="Логотип Пчела">
+      <circle cx="32" cy="32" r="30" fill="#fdf6d8"/>
+      <circle cx="32" cy="32" r="30" fill="none" stroke="#111827" stroke-width="3"/>
+      <ellipse cx="24" cy="20" rx="11" ry="6.5" fill="#ffffff" stroke="#111827" stroke-width="2" transform="rotate(-32 24 20)"/>
+      <ellipse cx="41" cy="20" rx="11" ry="6.5" fill="#ffffff" stroke="#111827" stroke-width="2" transform="rotate(32 41 20)"/>
+      <ellipse cx="33" cy="38" rx="17" ry="12" fill="#fde047" stroke="#111827" stroke-width="2.5"/>
+      <rect x="26" y="27" width="5" height="22" rx="2" fill="#111827"/>
+      <rect x="35" y="27" width="5" height="22" rx="2" fill="#111827"/>
+      <circle cx="15" cy="38" r="6" fill="#111827"/>
+      <circle cx="13.2" cy="36.4" r="1.4" fill="#fde047"/>
+      <path d="M10 32 Q5 27 9.5 23" stroke="#111827" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      <path d="M13.5 31.5 Q11 25 15.5 22.5" stroke="#111827" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      <polygon points="50,38 58,38 52.5,43.5" fill="#111827"/>
+    </svg>
+    <div>
+      <h1>Пче<em>ла</em></h1>
+      <div class="sub">диспетчеризация металлообрабатывающего производства</div>
+    </div>
+  </div>
+
+  <section class="stats">
+    <div class="stat"><div class="num" id="stTotal">0</div><div class="lbl">Всего заказов</div></div>
+    <div class="stat"><div class="num" id="stRun">0</div><div class="lbl">В работе</div></div>
+    <div class="stat"><div class="num" id="stHold">0</div><div class="lbl">Остановлено</div></div>
+    <div class="stat"><div class="num" id="stReady">0</div><div class="lbl">Готов к отгрузке</div></div>
+    <div class="stat"><div class="num" id="stShip">0</div><div class="lbl">Отгружено</div></div>
+    <div class="stat"><div class="num" id="stPaid">0</div><div class="lbl">Оплачено</div></div>
+    <div class="stat warn"><div class="num" id="stLate">0</div><div class="lbl">Просрочено</div></div>
+  </section>
+
+  <section class="rate-panel rw">
+    <div class="ttl">Цена нормочаса, ₽/ч · клик по году — фильтр</div>
+    <div id="rateRows"></div>
+    <div class="rate-filter-info" id="rateFilterInfo"></div>
+    <div class="month-panel" id="monthPanel" hidden></div>
+  </section>
+
+  <aside class="mini-cal">
+    <div class="cal-head">
+      <button onclick="calShift(-1)" title="Предыдущий месяц">‹</button>
+      <span class="month" id="calMonth"></span>
+      <button onclick="calShift(1)" title="Следующий месяц">›</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-legend">
+      <span><i style="background:var(--blue-dark)"></i> срок</span>
+      <span><i style="background:var(--danger)"></i> просрочен</span>
+      <span><i style="background:var(--blue)"></i> сегодня</span>
+    </div>
+  </aside>
+
+</header>
+
+<div class="toolbar-row">
+  <input type="text" id="search" placeholder="Поиск по заказу, детали, заказчику…">
+  <select id="filterStatus">
+    <option value="">Все статусы</option>
+    <option>В работе</option><option>Ожидание</option><option>Остановлен</option>
+    <option>Готов к отгрузке</option><option>Отгружено</option><option>Оплачено</option>
+  </select>
+  <select id="filterCust">
+    <option value="">Все заказчики</option>
+  </select>
+  <select id="filterMonth">
+    <option value="">Все месяцы</option>
+    <option value="1">Январь</option><option value="2">Февраль</option><option value="3">Март</option>
+    <option value="4">Апрель</option><option value="5">Май</option><option value="6">Июнь</option>
+    <option value="7">Июль</option><option value="8">Август</option><option value="9">Сентябрь</option>
+    <option value="10">Октябрь</option><option value="11">Ноябрь</option><option value="12">Декабрь</option>
+  </select>
+  <button class="rw" onclick="openModal()">+ Добавить заказ</button>
+  <button class="secondary" onclick="toggleAll()">Развернуть все</button>
+  <button class="secondary rw" onclick="document.getElementById('importFile').click()">Импорт из Excel</button>
+  <button class="secondary rw" onclick="exportExcel()">Экспорт в Excel</button>
+  <button class="secondary rw" onclick="downloadTemplate()">Шаблон импорта</button>
+  <button class="secondary rw" onclick="backupJson()" title="Скачать файл со всеми данными (заказы, маршруты, статусы, нормочасы)">Сохранить данные</button>
+  <button class="secondary rw" onclick="document.getElementById('restoreFile').click()" title="Восстановить данные из сохранённого файла">Загрузить данные</button>
+  <button class="danger rw" onclick="deleteMonth()" title="Удалить все заказы месяца, показанного в календаре шапки">Удалить за месяц</button>
+  <button class="danger rw" onclick="deleteYear()" title="Удалить все заказы года, показанного в календаре шапки">Удалить за год</button>
+  <input type="file" id="importFile" accept=".xls,.xlsx,.csv" style="display:none" onchange="importExcel(this)">
+  <input type="file" id="pdfFile" accept=".pdf" style="display:none" onchange="attachPdf(this)">
+  <input type="file" id="restoreFile" accept=".json" style="display:none" onchange="restoreJson(this)">
+  <span class="save-state" id="saveState"></span>
+  <div class="user-box">
+    <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
+    <a href="users.html" id="usersBtn" hidden>Пользователи</a>
+    <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
+    <button class="secondary" onclick="logout()">Выйти</button>
+  </div>
+</div>
+
+<main>
+  <section class="card">
+    <table>
+      <thead>
+        <tr>
+          <th class="num-col">№</th>
+          <th class="sortable" onclick="sortBy('customer')">Заказчик <span class="arrow" id="arr-customer"></span></th>
+          <th class="sortable" onclick="sortBy('drawDate')">Дата <span class="arrow" id="arr-drawDate"></span></th>
+          <th class="sortable" onclick="sortBy('part')">Заказ <span class="arrow" id="arr-part"></span></th>
+          <th class="sortable" onclick="sortBy('qty')">Кол-во <span class="arrow" id="arr-qty"></span></th>
+          <th class="sortable" onclick="sortBy('progress')">Прогресс <span class="arrow" id="arr-progress"></span></th>
+          <th class="sortable" onclick="sortBy('status')">Статус <span class="arrow" id="arr-status"></span></th>
+          <th class="sortable" onclick="sortBy('notes')">Примечание <span class="arrow" id="arr-notes"></span></th>
+          <th class="sortable" onclick="sortBy('due')">Срок <span class="arrow" id="arr-due"></span></th>
+          <th class="sortable c-sum" onclick="sortBy('sum')">Сумма, ₽ <span class="arrow" id="arr-sum"></span></th>
+          <th class="sortable c-int" onclick="sortBy('time')">Итого время, ч <span class="arrow" id="arr-time"></span></th>
+          <th>Действия</th>
+        </tr>
+      </thead>
+      <tbody id="ordersBody"><tr><td colspan="12" class="empty">Загрузка…</td></tr></tbody>
+    </table>
+    <div class="empty" id="emptyMsg" hidden>Заказы не найдены</div>
+  </section>
+</main>
+
+<!-- Модальное окно заказа -->
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h2 id="modalTitle">Новый заказ</h2>
+    <div class="form-grid">
+      <div class="form-row"><label>Наименование заказа</label><input id="fPart" placeholder="Корпус редуктора КР-100"></div>
+      <div class="form-row"><label>Заказчик</label><input id="fCust" list="custList" placeholder="Интех"></div>
+      <div class="form-row"><label>Дата получения чертежей</label><input id="fDrawDate" type="date"></div>
+      <div class="form-row"><label>Срок сдачи</label><input id="fDue" type="date"></div>
+    </div>
+    <div class="form-row">
+      <label>Статус</label>
+      <select id="fStatus">
+        <option>В работе</option><option>Ожидание</option><option>Остановлен</option>
+        <option>Готов к отгрузке</option><option>Отгружено</option><option>Оплачено</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>Спецификация (позиции заказа): тип, наименование, кол-во, материал/кооп ₽, Тшт, мин, марка, диаметр, длина мм.
+        Маршрут операций задаётся каждой детали отдельно — через «Изм.» позиции в таблице.</label>
+      <div class="sp-head"><span>Наименование</span><span>Тип</span><span>Кол-во</span><span>Материал/кооп, ₽</span><span>Тшт, мин</span><span>Марка</span><span>Диаметр</span><span>Длина</span><span></span></div>
+      <div class="spec-editor" id="specEditor"></div>
+    </div>
+    <div class="btns">
+      <button class="secondary" onclick="closeModal()">Отмена</button>
+      <button class="secondary" onclick="previewSpecDraft()">Предпросмотр PDF</button>
+      <button onclick="saveOrder()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модальное окно позиции -->
+<div class="modal-bg" id="partModalBg">
+  <div class="modal" style="width:min(520px,94vw)">
+    <h2>Редактирование позиции</h2>
+    <div class="form-grid">
+      <div class="form-row"><label>Наименование позиции</label><input id="fpName" oninput="autoFillPartModal()"></div>
+      <div class="form-row"><label>Тип позиции</label>
+        <select id="fpType" onchange="onPartTypeChange()">
+          <option value="detail">Деталь (с маршрутом операций)</option>
+          <option value="assembly">Сборка (без маршрута)</option>
+        </select>
+      </div>
+      <div class="form-row"><label>Количество, шт.</label><input id="fpQty" type="number" min="1"></div>
+      <div class="form-row"><label>Материал/кооп, ₽</label><input id="fpMat" type="number" min="0"></div>
+      <div class="form-row"><label>Тшт, мин</label><input id="fpTmin" type="number" min="0" step="0.1"></div>
+      <div class="form-row"><label>Марка материала</label>
+        <select id="fpMark" class="mark-select mark-black" onchange="onMarkSelect(this)">
+          <option value="">—</option>
+          <option class="mark-black">12Х17</option>
+          <option class="mark-black">12Х18Н10Т</option>
+          <option class="mark-black">30ХГСА</option>
+          <option class="mark-black">40Х13</option>
+          <option class="mark-black">Ст45</option>
+          <option class="mark-orange">Л63</option>
+          <option class="mark-green">Капролон</option>
+          <option class="mark-blue">Д16Т</option>
+          <option class="mark-green">Фторопласт</option>
+          <option value="__other__">другой…</option>
+        </select>
+        <input id="fpMarkOther" type="text" class="mark-other-input" placeholder="Свой материал — впишите марку" style="display:none">
+      </div>
+      <div class="form-row"><label>Диаметр детали, мм</label><input id="fpDia" type="number" min="0" step="0.1"></div>
+      <div class="form-row"><label>Длина детали, мм</label><input id="fpLen" type="number" min="0" step="0.1"></div>
+    </div>
+    <div class="form-row" id="fpAsmRow" style="display:none">
+      <label><input type="checkbox" id="fpAsm" style="width:auto; vertical-align:middle"> Сборка завершена</label>
+    </div>
+    <div class="form-row" id="fpOpsRow">
+      <label>Маршрут операций детали (порядок и состав можно менять)</label>
+      <div class="ops-editor" id="fpOpsEditor"></div>
+    </div>
+    <div class="btns">
+      <button class="secondary" onclick="closePartModal()">Отмена</button>
+      <button onclick="savePart()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Смена пароля -->
+<div class="modal-bg" id="pwModalBg">
+  <div class="modal" style="width:min(420px,94vw)">
+    <h2>Смена пароля</h2>
+    <div class="hint" id="pwHint" style="margin-bottom:12px"></div>
+    <div class="form-row"><label>Новый пароль — не короче 8 символов, буквы и цифры</label><input id="pwNew" type="password" autocomplete="new-password"></div>
+    <div class="form-row"><label>Повторите новый пароль</label><input id="pwNew2" type="password" autocomplete="new-password"></div>
+    <div class="pw-err" id="pwErr"></div>
+    <div class="btns">
+      <button class="secondary" id="pwCancel" onclick="closePwModal()">Отмена</button>
+      <button onclick="changePassword()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<datalist id="stdOps">
+  <option>Заготовка</option><option>Токарка</option><option>Фрезерка</option><option>Слесарка</option><option>Сборка</option>
+</datalist>
+<datalist id="custList"></datalist>
+
+<script>
+const STD_OPS = ['Заготовка', 'Токарка', 'Фрезерка', 'Слесарка', 'Сборка'];
+
+/* ---------- Марки материала (цвета) ---------- */
+const MARK_LIST = ['12Х17', '12Х18Н10Т', '30ХГСА', '40Х13', 'Ст45', 'Л63', 'Капролон', 'Д16Т', 'Фторопласт'];
+const MARK_COLOR = { '12Х17': 'black', '12Х18Н10Т': 'black', '30ХГСА': 'black', '40Х13': 'black', 'Ст45': 'black',
+  'Л63': 'orange', 'Капролон': 'green', 'Д16Т': 'blue', 'Фторопласт': 'green' };
+const MARK_COLOR_LC = Object.fromEntries(Object.entries(MARK_COLOR).map(([k, v]) => [k.toLowerCase(), v]));
+function markClass(v) { return MARK_COLOR_LC[String(v || '').trim().toLowerCase()] || 'black'; }
+function markOptionsHtml(markVal) {
+  const known = MARK_LIST.includes(markVal || '');
+  const custom = markVal && !known;
+  let h = '<option value=""' + (!markVal ? ' selected' : '') + '>—</option>';
+  h += MARK_LIST.map(m => '<option value="' + m + '" class="mark-' + MARK_COLOR[m] + '"' + (m === markVal ? ' selected' : '') + '>' + m + '</option>').join('');
+  h += '<option value="__other__"' + (custom ? ' selected' : '') + '>другой…</option>';
+  return h;
+}
+function markSelectHtml(markVal, selAttrs, otherAttrs) {
+  const custom = markVal && !MARK_LIST.includes(markVal);
+  const selColor = custom ? 'black' : markClass(markVal);
+  return '<span class="mark-wrap">'
+    + '<select class="mark-select mark-' + selColor + '" ' + selAttrs + '>' + markOptionsHtml(markVal) + '</select>'
+    + '<input type="text" class="mark-other-input" placeholder="Свой материал"' + otherAttrs
+    + ' value="' + (custom ? esc(markVal) : '') + '" style="display:' + (custom ? 'block' : 'none') + '">'
+    + '</span>';
+}
+function setMarkSelect(sel, other, markVal) {
+  const known = MARK_LIST.includes(markVal || '');
+  sel.value = markVal ? (known ? markVal : '__other__') : '';
+  sel.className = 'mark-select mark-' + (markVal && !known ? 'black' : markClass(markVal));
+  other.value = markVal && !known ? markVal : '';
+  other.style.display = (markVal && !known) ? 'block' : 'none';
+}
+function onMarkSelect(sel) {
+  sel.className = 'mark-select mark-' + (sel.value === '__other__' ? 'black' : markClass(sel.value));
+  const other = sel.parentElement.querySelector('.mark-other-input');
+  if (!other) return;
+  if (sel.value === '__other__') { other.style.display = 'block'; other.focus(); }
+  else { other.style.display = 'none'; other.value = ''; }
+}
+function markFromSelect(sel) {
+  const other = sel.parentElement.querySelector('.mark-other-input');
+  if (!other) return sel.value;
+  if (sel.value === '__other__') { other.style.display = 'block'; return other.value.trim(); }
+  other.style.display = 'none'; other.value = '';
+  return sel.value;
+}
+const NOTES = ['нет лазерки', 'нет материала', 'нет крепежа', 'нет сборочного чертежа'];
+const STATUSES = ['В работе', 'Ожидание', 'Остановлен', 'Готов к отгрузке', 'Отгружено', 'Оплачено'];
+const CLOSED = ['Готов к отгрузке', 'Отгружено', 'Оплачено'];
+let orders = [];
+let rates = {};
+let yearFilter = null;
+let monthFilter = null; // 1..12, null — все месяцы
+let editId = null;
+let draftParts = [];
+let draftPartOps = [];
+let partTarget = null;
+let allOpen = false;
+let calYear, calMonth;
+let sortKey = 'drawDate', sortDir = 1;
+
+/* ---------- Supabase: вход, загрузка, сохранение ---------- */
+let ME = null;          // кто вошёл
+let RO = false;         // заказчик — только просмотр
+let synced = new Map(); // id заказа → его версия на сервере (JSON)
+let syncedRates = '';
+let syncChain = Promise.resolve();
+let pendingSaves = 0;
+let retryTimer = null;
+
+const ROLE_NAMES = { admin: 'Администратор', worker: 'Рабочий', customer: 'Заказчик' };
+function errText(e) { return (e && (e.message || e.error_description)) || String(e); }
+/* Вошёл ли человек полностью (пароль + код из письма). Нет — на страницу входа */
+async function requireLogin() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { location.href = 'index.html'; throw new Error('Нужно войти'); }
+  const { data: prof, error } = await sb.rpc('my_profile');
+  if (error) throw error;
+  if (!prof || !prof.verified) {
+    await sb.auth.signOut({ scope: 'local' });
+    location.href = 'index.html';
+    throw new Error('Нужно войти');
+  }
+  return prof;
+}
+function orderKey(o) { const c = Object.assign({}, o); delete c._open; return JSON.stringify(c); }
+function rememberSynced() {
+  synced = new Map(orders.map(o => [o.id, orderKey(o)]));
+  syncedRates = JSON.stringify(rates);
+}
+async function load() {
+  const prof = await requireLogin();
+  ME = Object.assign({}, prof, { login: prof.email, roleName: ROLE_NAMES[prof.role], showSum: prof.showSum !== false });
+  RO = ME.role === 'customer';
+  applyRole();
+  if (ME.mustChange) { showPasswordModal(true); throw new Error('Сначала смените временный пароль'); }
+  let list = [];
+  if (RO) {
+    // Заказчик получает только свои заказы и без внутренних цен — это делает база
+    const { data, error } = await sb.rpc('customer_orders');
+    if (error) throw error;
+    list = data || [];
+    rates = {};
+  } else {
+    for (let from = 0; ; from += 1000) {   // Supabase отдаёт максимум 1000 строк за раз
+      const { data, error } = await sb.from('orders').select('data').order('id').range(from, from + 999);
+      if (error) throw error;
+      list.push(...data.map(r => r.data));
+      if (data.length < 1000) break;
+    }
+    const { data: st, error } = await sb.from('settings').select('value').eq('key', 'rates').maybeSingle();
+    if (error) throw error;
+    rates = (st && st.value) || {};
+  }
+  const openIds = new Set(orders.filter(o => o._open).map(o => o.id));
+  orders = list;
+  orders.forEach(o => { if (openIds.has(o.id)) o._open = true; });
+  rememberSynced();
+  migrate(); // если что-то исправилось — save() отправит только изменённые заказы
+}
+/* Перенос данных со старых версий + исправление дублей id */
+function migrate() {
+  const seenIds = new Set();
+  orders.forEach(o => {
+    if (typeof o.id !== 'number' || seenIds.has(o.id)) o.id = newId(seenIds);
+    seenIds.add(o.id);
+    if (!Array.isArray(o.parts)) o.parts = [];
+    if (o.status === 'Выполнен') o.status = 'Готов к отгрузке';
+    if (!STATUSES.includes(o.status)) o.status = 'В работе';
+    o.parts.forEach(p => {
+      if (!p.type) p.type = 'detail';
+      if (p.type === 'detail') {
+        if (!Array.isArray(p.ops) || !p.ops.length) p.ops = (o.ops && o.ops.length) ? [...o.ops] : [...STD_OPS];
+      }
+      if (p.asmDone === undefined) p.asmDone = false;
+      /* Отгруженный/оплаченный заказ изготовлен целиком: раньше импорт оставлял у деталей
+         «Заготовка, 0%», хотя заказ показывал 100% */
+      if (['Отгружено', 'Оплачено'].includes(o.status)) {
+        if (p.type === 'detail') p.curIdx = p.ops.length; else p.asmDone = true;
+      }
+    });
+    delete o.ops; // маршрут заказа больше не используется
+  });
+  save();
+}
+/* Уникальный id заказа */
+function newId(extraUsed) {
+  const used = new Set(orders.map(o => o.id));
+  if (extraUsed) extraUsed.forEach(x => used.add(x));
+  let id = Date.now();
+  while (used.has(id)) id++;
+  return id;
+}
+function diffForServer() {
+  const up = [], seen = new Set();
+  orders.forEach(o => { seen.add(o.id); if (synced.get(o.id) !== orderKey(o)) up.push(o); });
+  const del = [...synced.keys()].filter(id => !seen.has(id));
+  const r = JSON.stringify(rates);
+  return { up, del, r, empty: !up.length && !del.length && r === syncedRates };
+}
+function save() {
+  if (RO || !ME) return;
+  const d = diffForServer();
+  if (d.empty) return;
+  const body = { upsert: d.up.map(o => JSON.parse(orderKey(o))), delete: d.del };
+  if (d.r !== syncedRates) body.rates = rates;
+  // Сразу помечаем как отправленное, чтобы не слать повторно
+  d.up.forEach(o => synced.set(o.id, orderKey(o)));
+  d.del.forEach(id => synced.delete(id));
+  syncedRates = d.r;
+  pendingSaves++; setSaveState('saving');
+  syncChain = syncChain
+    .then(() => pushToServer(body))
+    .then(() => { pendingSaves--; if (!pendingSaves) setSaveState('ok'); })
+    .catch(err => {
+      pendingSaves--;
+      // Не сохранилось — помечаем «грязным» и повторяем через 5 секунд
+      body.upsert.forEach(o => synced.set(o.id, '__unsaved__'));
+      body.delete.forEach(id => synced.set(id, '__unsaved__'));
+      if (body.rates) syncedRates = '';
+      setSaveState('err', errText(err));
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(save, 5000);
+      checkStillLoggedIn();
+    });
+}
+async function pushToServer(body) {
+  for (let i = 0; i < body.upsert.length; i += 50) {
+    const rows = body.upsert.slice(i, i + 50).map(o => ({ id: o.id, data: o }));
+    const { error } = await sb.from('orders').upsert(rows);
+    if (error) throw error;
+  }
+  for (let i = 0; i < body.delete.length; i += 200) {
+    const ids = body.delete.slice(i, i + 200);
+    const { data, error } = await sb.from('orders').delete().in('id', ids).select('id');
+    if (error) throw error;
+    if (data.length < ids.length && !(await stillVerified())) throw new Error('вход закончился');
+  }
+  if (body.rates) {
+    const { error } = await sb.from('settings').upsert({ key: 'rates', value: body.rates });
+    if (error) throw error;
+  }
+}
+async function stillVerified() {
+  try { const { data } = await sb.rpc('my_profile'); return !!(data && data.verified); } catch (e) { return true; }
+}
+let loggedOutWarned = false;
+async function checkStillLoggedIn() {
+  if (loggedOutWarned || await stillVerified()) return;
+  loggedOutWarned = true;
+  alert('Время входа истекло (12 часов) — последние изменения не сохранились. Войдите заново и повторите их.');
+  location.href = 'index.html';
+}
+function setSaveState(st, msg) {
+  const el = document.getElementById('saveState');
+  if (!el) return;
+  el.className = 'save-state ' + (st === 'ok' ? 'ok' : st === 'err' ? 'err' : '');
+  el.textContent = st === 'ok' ? '✓ Сохранено' : st === 'err' ? `⚠ Не сохранено: ${msg}. Повтор через 5 с…` : 'Сохранение…';
+}
+window.addEventListener('beforeunload', e => {
+  if (!RO && ME && (pendingSaves || !diffForServer().empty)) { e.preventDefault(); e.returnValue = ''; }
+});
+/* Подтягиваем изменения коллег: раз в минуту и при возврате на вкладку */
+async function refreshFromServer() {
+  const a = document.activeElement;
+  if (!ME || pendingSaves || document.querySelector('.modal-bg.open')) return;
+  if (a && (a.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) && a.id !== 'search') return;
+  if (!RO && !diffForServer().empty) return;
+  try { await load(); render(); } catch (e) {}
+}
+function applyRole() {
+  document.body.classList.toggle('ro', RO);
+  document.body.classList.toggle('no-sum', RO && !ME.showSum);
+  document.getElementById('userName').textContent = ME.name || ME.login;
+  document.getElementById('userRole').textContent = ME.roleName + (RO && ME.customer ? ' · ' + ME.customer : '');
+  document.getElementById('usersBtn').hidden = ME.role !== 'admin';
+  if (RO) document.querySelector('.brand .sub').textContent = 'ваши заказы и ход их изготовления';
+}
+async function logout() {
+  if (pendingSaves && !confirm('Ещё идёт сохранение. Всё равно выйти?')) return;
+  try { await sb.rpc('logout_session'); } catch (e) {}
+  await sb.auth.signOut({ scope: 'local' });
+  location.href = 'index.html';
+}
+let pwForced = false;
+function showPasswordModal(forced) {
+  pwForced = !!forced;
+  ['pwNew', 'pwNew2'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('pwErr').textContent = '';
+  document.getElementById('pwCancel').hidden = pwForced;
+  document.getElementById('pwHint').textContent = pwForced
+    ? 'Вы вошли с временным паролем, который выдал администратор. Придумайте свой — дальше входите с ним.' : '';
+  document.getElementById('pwModalBg').classList.add('open');
+  document.getElementById('pwNew').focus();
+}
+function closePwModal() { if (!pwForced) document.getElementById('pwModalBg').classList.remove('open'); }
+async function changePassword() {
+  const g = id => document.getElementById(id).value;
+  const err = document.getElementById('pwErr');
+  const pw = g('pwNew');
+  if (pw !== g('pwNew2')) { err.textContent = 'Новые пароли не совпадают'; return; }
+  if (pw.length < 8 || !/\d/.test(pw) || !/\D/.test(pw)) { err.textContent = 'Нужно не короче 8 символов, буквы и цифры'; return; }
+  try {
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) throw new Error(/different from the old/i.test(error.message) ? 'Новый пароль должен отличаться от старого' : error.message);
+    const r = await sb.rpc('password_changed');
+    if (r.error) throw r.error;
+    document.getElementById('pwModalBg').classList.remove('open');
+    if (pwForced) location.reload(); else alert('Пароль изменён');
+  } catch (e) { err.textContent = errText(e); }
+}
+
+/* ---------- Даты ---------- */
+/* 'ГГГГ-ММ-ДД' → локальная дата (new Date('ГГГГ-ММ-ДД') считает её в UTC) */
+function localDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(iso);
+}
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = localDate(iso);
+  if (isNaN(d)) return iso;
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${String(d.getFullYear()).slice(-2)}`;
+}
+function parseDate(s) {
+  s = (s || '').trim();
+  let m = s.match(/^(\d{1,2})[.\-\s\/](\d{1,2})[.\-\s\/](\d{2,4})$/);
+  if (m) { let y = +m[3]; if (y < 100) y += 2000; return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+}
+/* Date-объект из Excel → строка ДД.ММ.ГГГГ (для импорта) */
+function toDMY(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+function daysLeft(due) {
+  if (!due) return null;
+  return Math.round((localDate(due) - new Date(new Date().toDateString())) / 86400000);
+}
+function yearOf(iso) { const m = /^(\d{4})-(\d{2})/.exec(iso || ''); return m ? +m[1] : null; }
+function monthOf(iso) { const m = /^(\d{4})-(\d{2})/.exec(iso || ''); return m ? +m[2] : null; }
+
+/* ---------- Деньги и время ---------- */
+function rateFor(iso) {
+  const y = yearOf(iso) || new Date().getFullYear();
+  return rates[y] !== undefined ? rates[y] : (rates[new Date().getFullYear()] || 0);
+}
+function unitCost(o, p) { if (p._unit !== undefined) return p._unit; return (p.mat || 0) + ((p.tmin || 0) / 60) * rateFor(o.drawDate); }
+function partSum(o, p) { if (p._sum !== undefined) return p._sum; return unitCost(o, p) * (p.qty || 1); }
+function orderSum(o) { if (o._sum !== undefined) return o._sum; return (o.parts || []).reduce((s, p) => s + partSum(o, p), 0); }
+function orderTime(o) { return (o.parts || []).reduce((s, p) => s + (p.tmin || 0) * (p.qty || 1) / 60, 0); }
+function fmtMoney(v) { return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(v)); }
+function fmtHours(v) { return (Math.round(v * 10) / 10).toLocaleString('ru-RU'); }
+
+/* ---------- Утилиты ---------- */
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+/* Деталь: маршрут свой; сборка: маршрута нет, считаем по галочке «Собрано» */
+function partDone(o, p) { return p.type === 'assembly' ? !!p.asmDone : (p.curIdx >= (p.ops || []).length); }
+function partPercent(o, p) {
+  if (p.type === 'assembly') return p.asmDone ? 100 : 0;
+  const len = (p.ops || []).length;
+  if (!len) return 100;
+  return partDone(o, p) ? 100 : Math.round((p.curIdx / len) * 100);
+}
+function orderPercent(o) {
+  if (['Отгружено', 'Оплачено'].includes(o.status)) return 100;
+  if (!o.parts.length) return 0;
+  return Math.round(o.parts.reduce((s, p) => s + partPercent(o, p) / 100, 0) / o.parts.length * 100);
+}
+function syncStatus(o) {
+  if (['Отгружено', 'Оплачено'].includes(o.status)) return;
+  if (o.parts.length && o.parts.every(p => partDone(o, p))) o.status = 'Готов к отгрузке';
+}
+function statusClass(s) {
+  return { 'В работе': 'st-run', 'Ожидание': 'st-wait', 'Остановлен': 'st-hold',
+           'Готов к отгрузке': 'st-ready', 'Отгружено': 'st-ship', 'Оплачено': 'st-paid' }[s] || 'st-wait';
+}
+function progressHtml(percent, mini) {
+  return `<div class="progress${mini ? ' mini' : ''}">
+    <div class="fill" style="width:${Math.max(0, Math.min(100, percent))}%"></div>
+    <span class="pct">${percent}%</span>
+  </div>`;
+}
+function dateCellHtml(iso, f, id) {
+  return `<span class="date-cell" data-f="${f}" data-id="${id}" title="Нажмите — выпадающий календарь">${fmtDate(iso)}</span>`;
+}
+function bindDateCells() {
+  document.querySelectorAll('.date-cell').forEach(el => {
+    el.addEventListener('click', () => {
+      if (el.querySelector('input')) return;
+      const f = el.dataset.f, id = +el.dataset.id;
+      const o = orders.find(x => x.id === id);
+      if (!o) return;
+      const cur = f === 'drawDate' ? o.drawDate : o.due;
+      el.innerHTML = `<input type="date" value="${cur || ''}">`;
+      const inp = el.querySelector('input');
+      inp.focus();
+      const commit = () => {
+        const v = inp.value;
+        if (f === 'drawDate' && v) o.drawDate = v;
+        if (f === 'due') o.due = v;
+        save(); render();
+      };
+      inp.addEventListener('change', commit);
+      inp.addEventListener('blur', commit);
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+        if (e.key === 'Escape') render();
+      });
+    });
+  });
+}
+/* Значок вложения PDF */
+function pdfIcon(cls) {
+  return `<svg class="pdf-ico ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 2h8l4 4v16H6z" fill="#fff" stroke="#3b82f6" stroke-width="1.6"/>
+    <path d="M14 2l4 4h-4z" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.2"/>
+    <rect x="4" y="11" width="14" height="8" rx="1.5" fill="#3b82f6"/>
+    <text x="11" y="17.4" font-size="5.5" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial">PDF</text>
+  </svg>`;
+}
+
+/* ---------- Нормочасы: панель в шапке ---------- */
+function setRate(y, v) {
+  const n = parseFloat(v);
+  if (!isNaN(n) && n >= 0) { rates[y] = n; save(); render(); }
+}
+/* Годы панели: все годы с заказами + текущий (+ следующий с ноября) */
+function rateYears() {
+  const ys = new Set(Object.keys(rates).map(Number));
+  orders.forEach(o => { const y = yearOf(o.drawDate); if (y) ys.add(y); });
+  const now = new Date();
+  ys.add(now.getFullYear());
+  if (now.getMonth() >= 10) ys.add(now.getFullYear() + 1);
+  return [...ys].filter(y => y > 2000 && y < 2100).sort((a, b) => a - b);
+}
+function renderRates() {
+  const box = document.getElementById('rateRows');
+  const years = rateYears();
+  if (box.dataset.years !== years.join(',')) {
+    box.dataset.years = years.join(',');
+    box.innerHTML = years.map(y => `<div class="rate-row"><span class="y" id="y-${y}" onclick="toggleYearFilter(${y})">${y}</span>`
+      + `<input id="rate-${y}" type="number" min="0" placeholder="не задана" onchange="setRate(${y}, this.value)"></div>`).join('');
+  }
+  years.forEach(y => {
+    const inp = document.getElementById('rate-' + y);
+    if (inp && document.activeElement !== inp) inp.value = rates[y] !== undefined ? rates[y] : '';
+    const yEl = document.getElementById('y-' + y);
+    if (yEl) yEl.classList.toggle('on', yearFilter === y);
+  });
+  document.getElementById('rateFilterInfo').textContent = yearFilter ? `показаны заказы ${yearFilter} года` : '';
+  renderMonthPanel();
+}
+/* Панель месяцев: при клике на год — список месяцев и сумма заказов каждого месяца */
+const MONTH_NAMES = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+function renderMonthPanel() {
+  const panel = document.getElementById('monthPanel');
+  if (!panel) return;
+  if (!yearFilter) { panel.hidden = true; panel.innerHTML = ''; return; }
+  const sums = MONTH_NAMES.map((name, i) => {
+    const list = orders.filter(o => yearOf(o.drawDate) === yearFilter && monthOf(o.drawDate) === i + 1);
+    return { name, sum: list.reduce((s, o) => s + orderSum(o), 0), cnt: list.length };
+  });
+  const total = sums.reduce((s, x) => s + x.sum, 0);
+  const hasAny = sums.some(x => x.cnt);
+  panel.innerHTML = `<div class="mp-ttl">${yearFilter} · заказы по месяцам</div>` +
+    (hasAny
+      ? sums.map(x => `<div class="mp-row${x.cnt ? '' : ' empty'}"><span>${x.name}</span><span>${x.cnt ? fmtMoney(x.sum) + ' ₽' : '—'}</span></div>`).join('')
+        + `<div class="mp-row total"><span>Итого за год</span><span>${fmtMoney(total)} ₽</span></div>`
+      : `<div class="mp-row empty"><span>заказов нет</span><span>—</span></div>`) +
+    buildYearChart(sums);
+  panel.hidden = false;
+}
+function buildYearChart(sums) {
+  const maxSum = Math.max(...sums.map(x => x.sum), 0);
+  if (!maxSum) return '';
+  const SHORT = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
+  /* Все подписи — в тысячах рублей, единица одна — в заголовке графика */
+  const fmtShort = v => v >= 1e5 ? String(Math.round(v / 1e3)) : (v / 1e3).toFixed(1).replace('.', ',').replace(',0', '');
+  return `<div class="mp-cap">Суммы по месяцам, тыс. ₽</div><div class="mp-chart">` + sums.map((x, i) => {
+    const h = Math.max(2, Math.round(x.sum / maxSum * 84));
+    return `<div class="mp-col"><div class="mp-bar${x.sum ? '' : ' zero'}" style="height:${h}px" title="${x.name}: ${fmtMoney(x.sum)} ₽">${x.sum ? `<span class="v">${fmtShort(x.sum)}</span>` : ''}</div><span class="mp-lbl">${SHORT[i]}</span></div>`;
+  }).join('') + `</div>`;
+}
+function toggleYearFilter(y) {
+  yearFilter = (yearFilter === y) ? null : y;
+  render();
+}
+
+/* ---------- Сортировка ---------- */
+function sortBy(key) {
+  if (sortKey === key) sortDir = -sortDir;
+  else { sortKey = key; sortDir = 1; }
+  render();
+}
+function sortArrow(key) { return sortKey === key ? (sortDir === 1 ? '▲' : '▼') : ''; }
+
+/* ---------- Отрисовка ---------- */
+function render() {
+  const CE = RO ? '' : 'contenteditable';
+  const DIS = RO ? 'disabled' : '';
+  const q = document.getElementById('search').value.toLowerCase();
+  const fs = document.getElementById('filterStatus').value;
+  const fc = document.getElementById('filterCust').value;
+  const fm = document.getElementById('filterMonth').value;
+
+  let rows = orders.filter(o => {
+    if (yearFilter && yearOf(o.drawDate) !== yearFilter) return false;
+    if (fm && monthOf(o.drawDate) !== +fm) return false;
+    if (q && !((o.part || '').toLowerCase().includes(q) || (o.customer || '').toLowerCase().includes(q)
+      || o.parts.some(p => (p.name || '').toLowerCase().includes(q) || (p.mark || '').toLowerCase().includes(q)))) return false;
+    if (fs && o.status !== fs) return false;
+    if (fc && (o.customer || '') !== fc) return false;
+    return true;
+  });
+
+  const val = o => ({
+    customer: (o.customer || '').toLowerCase(),
+    drawDate: o.drawDate || '9999-99-99',
+    part: (o.part || '').toLowerCase(),
+    qty: o.qty || 0,
+    progress: orderPercent(o),
+    status: o.status || '',
+    notes: o.notes || '',
+    due: o.due || '9999-99-99',
+    sum: orderSum(o),
+    time: orderTime(o),
+  }[sortKey]);
+  rows.sort((a, b) => { const va = val(a), vb = val(b); return va < vb ? -1 * sortDir : va > vb ? 1 * sortDir : 0; });
+
+  document.getElementById('emptyMsg').hidden = rows.length > 0;
+  ['customer','drawDate','part','qty','progress','status','notes','due','sum','time'].forEach(k =>
+    document.getElementById('arr-' + k).textContent = sortArrow(k));
+
+  const todayStr = new Date().toDateString();
+  const custs = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort();
+  const curCust = document.getElementById('filterCust').value;
+  document.getElementById('filterCust').innerHTML = '<option value="">Все заказчики</option>'
+    + custs.map(c => `<option ${c === curCust ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  document.getElementById('custList').innerHTML = custs.map(c => `<option>${esc(c)}</option>`).join('');
+
+  document.getElementById('ordersBody').innerHTML = rows.map((o, idx) => {
+    const late = !CLOSED.includes(o.status) && o.due && localDate(o.due) < new Date(todayStr);
+    const dl = daysLeft(o.due);
+    const dlHtml = dl === null ? '' :
+      (dl < 0 ? `<span class="days-left late">просрочен на ${-dl} дн.</span>`
+       : dl === 0 ? `<span class="days-left today">сегодня</span>`
+       : `<span class="days-left">осталось ${dl} дн.</span>`);
+    const noteOpts = ['<option value="">—</option>']
+      .concat(NOTES.map(n => `<option ${o.notes === n ? 'selected' : ''}>${n}</option>`)).join('');
+    const stOpts = STATUSES.map(s => `<option ${o.status === s ? 'selected' : ''}>${s}</option>`).join('');
+
+    return `<tr class="main">
+      <td class="num-col">${idx + 1}</td>
+      <td class="nowrap"><span ${CE} class="cust" data-f="customer" data-id="${o.id}">${esc(o.customer || '—')}</span></td>
+      <td class="nowrap">${dateCellHtml(o.drawDate, 'drawDate', o.id)}</td>
+      <td><span class="expander" style="visibility:${o.parts && o.parts.length ? 'visible' : 'hidden'}" onclick="toggleSpec(${o.id})">${o._open ? '▾' : '▸'}</span><span class="order-name">${esc(o.part)}</span>${o.parts.some(p => p.pdf) ? `<span class="att-badge" title="Есть вложенные PDF-чертежи" onclick="toggleSpec(${o.id})">${pdfIcon('big')}</span>` : ''}</td>
+      <td><span ${CE} class="editable-qty" data-f="qty" data-id="${o.id}">${esc(o.qty)}</span></td>
+      <td><div class="progress-wrap">${progressHtml(orderPercent(o))}</div></td>
+      <td><select ${DIS} class="status-select ${statusClass(o.status)}" onchange="setStatus(${o.id}, this.value)">${stOpts}</select></td>
+      <td><select ${DIS} class="note-select ${o.notes ? 'alert' : ''}" onchange="setNote(${o.id}, this.value)">${noteOpts}</select></td>
+      <td class="nowrap ${late ? 'late' : ''}">${dateCellHtml(o.due, 'due', o.id)}${late ? ' ⚠' : ''}${dlHtml}</td>
+      <td class="money c-sum">${fmtMoney(orderSum(o))}</td>
+      <td class="hours c-int">${fmtHours(orderTime(o))}</td>
+      <td><div class="actions">
+        <button class="btn-pdf" onclick="exportSpecPdf(${o.id})" title="Спецификация PDF">PDF</button>
+        <button class="btn-edit rw" onclick="editOrder(${o.id})">Изм.</button>
+        <button class="btn-edit rw" onclick="removeOrder(${o.id})" title="Удалить заказ">✕</button>
+      </div></td>
+    </tr>` +
+    (o._open && o.parts ? `<tr class="spec"><td colspan="12">
+      <div class="spec-wrap"><table class="spec-table">
+        <thead><tr><th class="num-col">№</th><th>Позиция<br>спецификации</th><th>Кол-во, шт.</th><th>${RO ? 'Операции' : 'Операции<br>(ЛКМ — текущая, ПКМ — удалить)'}</th><th>Прогресс</th><th class="c-int">Материал/<br>кооп, ₽</th><th class="c-int">Тшт, мин</th><th class="c-sum">Стоимость,<br>за ед., ₽</th><th class="c-sum">Сумма, ₽</th><th>Марка<br>материала</th><th>Диаметр<br>детали, мм</th><th>Длина<br>детали, мм</th><th>Итого<br>материала, мм</th><th>${RO ? 'Чертёж' : 'Чертёж / PDF'}</th></tr></thead>
+        <tbody>
+        ${o.parts.map((p, i) => {
+          const done = partDone(o, p);
+          const isAsm = p.type === 'assembly';
+          const pOps = isAsm
+            ? `<button class="asm-btn ${p.asmDone ? 'yes' : 'no'}" onclick="toggleAsm(${o.id}, ${i})"
+                title="Сборка не требует маршрута — отметьте завершение кликом">${p.asmDone ? '✓ собрано' : 'собрать'}</button>`
+            : (p.ops || []).map((op, j) => {
+                const cls = done || j < p.curIdx ? 'done' : (j === p.curIdx ? 'active' : '');
+                return `<button class="op ${cls}" onclick="setPartOp(${o.id}, ${i}, ${j})"
+                  oncontextmenu="delPartOpRight(event, ${o.id}, ${i}, ${j})"
+                  title="ЛКМ — сделать текущей (повтор по последней — завершить); ПКМ — удалить">${esc(op)}</button>`;
+              }).join('');
+          const cur = isAsm ? (p.asmDone ? 'собрано' : 'сборка не завершена')
+                            : (done ? 'изготовлено' : ((p.ops || [])[p.curIdx] || '—'));
+          const pdfBtn = p.pdf
+            ? `<button class="mini-btn pdf has" onclick="openPdf(${o.id}, ${i})" title="Открыть вложение">PDF</button>
+               <button class="mini-btn pdf-del rw" onclick="delPdf(${o.id}, ${i})" title="Удалить вложение">✕</button>`
+            : (RO ? '<span class="muted">—</span>' : `<button class="mini-btn pdf" onclick="addPdf(${o.id}, ${i})" title="Прикрепить PDF">PDF</button>`);
+          const totalMat = isAsm ? null : (Math.ceil(Number(p.len) * Number(p.qty) * 10) / 10 || null);
+          return `<tr>
+            <td class="num-col">${i + 1}</td>
+            <td class="spec-name" title="${esc(p.name)}"><span ${CE} data-f="sp-name" data-id="${o.id}" data-i="${i}">${esc(p.name)}</span> <span class="type-badge ${isAsm ? 'assembly' : 'detail'}">${isAsm ? 'Сборка' : 'Деталь'}</span></td>
+            <td><span ${CE} class="editable-qty" data-f="sp-qty" data-id="${o.id}" data-i="${i}">${esc(p.qty)}</span></td>
+            <td class="route-cell"><span class="op-chain">${pOps}</span> <span class="part-cur">→ сейчас: <b>${esc(cur)}</b></span></td>
+            <td><div class="progress-wrap">${progressHtml(partPercent(o, p), true)}</div></td>
+            <td class="c-int"><span ${CE} data-f="sp-mat" data-id="${o.id}" data-i="${i}">${esc(p.mat || 0)}</span></td>
+            <td class="c-int"><span ${CE} data-f="sp-tmin" data-id="${o.id}" data-i="${i}">${esc(p.tmin || 0)}</span></td>
+            <td class="c-sum">${isAsm ? '—' : fmtMoney(unitCost(o, p))}</td>
+            <td class="c-sum">${fmtMoney(partSum(o, p))}</td>
+            <td><span ${CE} data-f="sp-mark" data-id="${o.id}" data-i="${i}" class="mark-${markClass(p.mark)}">${esc(p.mark || '—')}</span></td>
+            <td><span ${CE} data-f="sp-dia" data-id="${o.id}" data-i="${i}">${esc(p.dia || '')}</span></td>
+            <td><span ${CE} data-f="sp-len" data-id="${o.id}" data-i="${i}">${esc(p.len || '')}</span></td>
+            <td>${totalMat ? totalMat : '—'}</td>
+            <td class="nowrap pdf-cell">${pdfBtn}<button class="mini-btn rw" onclick="openPartModal(${o.id}, ${i})" title="Редактировать позицию и её маршрут">Изм.</button><button class="mini-btn rw" onclick="delPart(${o.id}, ${i})" title="Удалить позицию">✕</button></td>
+          </tr>`;
+        }).join('')}
+        <tr class="rw"><td colspan="14"><button class="mini-btn" onclick="addPart(${o.id})">+ позиция</button></td></tr>
+        </tbody>
+      </table></div>
+      <div class="hint rw">Маршрут операций задаётся каждой детали отдельно (кнопка «Изм.» у позиции). У сборок маршрута нет — завершение отмечается кнопкой «собрать». Ставка нормочаса берётся по году даты чертежей.</div>
+    </td></tr>` : '');
+  }).join('');
+
+  const cnt = s => orders.filter(o => o.status === s).length;
+  document.getElementById('stTotal').textContent = orders.length;
+  document.getElementById('stRun').textContent   = cnt('В работе');
+  document.getElementById('stHold').textContent  = cnt('Остановлен');
+  document.getElementById('stReady').textContent = cnt('Готов к отгрузке');
+  document.getElementById('stShip').textContent  = cnt('Отгружено');
+  document.getElementById('stPaid').textContent  = cnt('Оплачено');
+  document.getElementById('stLate').textContent  = orders.filter(o =>
+    !CLOSED.includes(o.status) && o.due && localDate(o.due) < new Date(todayStr)).length;
+
+  if (!RO) { bindInlineEdit(); bindDateCells(); }
+  fitSpecRows();
+  renderCalendar();
+  renderRates();
+}
+
+/* ---------- Автоужатие шрифта деталей ---------- */
+/* Наименование, маршрут и кнопки PDF всегда в одну строку:
+   если строка не помещается в таблицу — шрифты её таблицы плавно уменьшаются */
+function fitSpecRows() {
+  const scales = [.95, .9, .85, .8]; // мельче 80% текст не читается — дальше таблица прокручивается вбок
+  document.querySelectorAll('.spec-table').forEach(tbl => {
+    const wrap = tbl.closest('.spec-wrap');
+    if (!wrap) return;
+    const rows = [...tbl.rows].filter(tr => tr.querySelector('.spec-name'));
+    if (!rows.length) return;
+    tbl.style.removeProperty('--fit');
+    if (tbl.scrollWidth <= wrap.clientWidth + 1) return;
+    for (const sc of scales) {
+      tbl.style.setProperty('--fit', sc);
+      if (tbl.scrollWidth <= wrap.clientWidth + 1) break;
+    }
+  });
+}
+
+/* ---------- Правка в ячейках ---------- */
+function bindInlineEdit() {
+  document.querySelectorAll('[contenteditable]').forEach(el => {
+    el.addEventListener('blur', () => {
+      const id = +el.dataset.id, f = el.dataset.f;
+      const o = orders.find(x => x.id === id);
+      if (!o) return;
+      const val = el.textContent.trim();
+      if (f === 'qty') o.qty = Math.max(1, parseInt(val) || 1);
+      if (f === 'customer') o.customer = val === '—' ? '' : val;
+      if (f === 'sp-name') { if (val) o.parts[+el.dataset.i].name = val; }
+      if (f === 'sp-qty') o.parts[+el.dataset.i].qty = Math.max(1, parseInt(val) || 1);
+      if (f === 'sp-mat') o.parts[+el.dataset.i].mat = Math.max(0, parseFloat(val.replace(',', '.')) || 0);
+      if (f === 'sp-tmin') o.parts[+el.dataset.i].tmin = Math.max(0, parseFloat(val.replace(',', '.')) || 0);
+      if (f === 'sp-mark') o.parts[+el.dataset.i].mark = val === '—' ? '' : val;
+      if (f === 'sp-dia') o.parts[+el.dataset.i].dia = parseFloat(val.replace(',', '.')) || '';
+      if (f === 'sp-len') o.parts[+el.dataset.i].len = parseFloat(val.replace(',', '.')) || '';
+      save(); render();
+    });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+  });
+}
+
+/* ---------- Действия ---------- */
+/* Текущая операция — на уровне детали */
+function setPartOp(orderId, partIdx, opIdx) {
+  if (RO) return;
+  const o = orders.find(x => x.id === orderId);
+  if (!o || ['Отгружено', 'Оплачено'].includes(o.status)) return;
+  const p = o.parts[partIdx];
+  if (p.type !== 'detail') return;
+  if (p.curIdx === opIdx && opIdx === (p.ops || []).length - 1) p.curIdx = (p.ops || []).length;
+  else p.curIdx = opIdx;
+  syncStatus(o);
+  save(); render();
+}
+function delPartOpRight(e, orderId, partIdx, opIdx) {
+  e.preventDefault();
+  if (RO) return;
+  const o = orders.find(x => x.id === orderId);
+  if (!o || ['Отгружено', 'Оплачено'].includes(o.status)) return;
+  const p = o.parts[partIdx];
+  if (p.type !== 'detail') return;
+  if ((p.ops || []).length <= 1) { alert('Нельзя удалить последнюю операцию маршрута детали'); return; }
+  p.ops.splice(opIdx, 1);
+  if (p.curIdx > opIdx) p.curIdx--;
+  else if (p.curIdx === opIdx) p.curIdx = Math.min(opIdx, p.ops.length - 1);
+  syncStatus(o);
+  save(); render();
+}
+/* Сборка: отметка о завершении */
+function toggleAsm(orderId, partIdx) {
+  if (RO) return;
+  const o = orders.find(x => x.id === orderId);
+  if (!o || ['Отгружено', 'Оплачено'].includes(o.status)) return;
+  o.parts[partIdx].asmDone = !o.parts[partIdx].asmDone;
+  syncStatus(o);
+  save(); render();
+}
+function setStatus(id, s) {
+  if (RO) return;
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  if (['Отгружено', 'Оплачено'].includes(s)) {
+    o.status = s;
+    o.parts.forEach(p => { if (p.type === 'detail') p.curIdx = (p.ops || []).length; else p.asmDone = true; });
+  } else if (s === 'Готов к отгрузке') {
+    if (!(o.parts.length && o.parts.every(p => partDone(o, p)))) {
+      alert('Перевести в «Готов к отгрузке» можно, только когда все детали прошли свои маршруты, а сборки отмечены «Собрано»');
+      render(); return;
+    }
+    o.status = s;
+  } else {
+    o.status = s;
+  }
+  save(); render();
+}
+function setNote(id, val) {
+  if (RO) return;
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  o.notes = val;
+  save(); render();
+}
+function toggleSpec(id) {
+  const o = orders.find(x => x.id === id);
+  o._open = !o._open;
+  save(); render();
+}
+function toggleAll() {
+  allOpen = !allOpen;
+  orders.forEach(o => { if (o.parts && o.parts.length) o._open = allOpen; });
+  save(); render();
+}
+function delPart(id, i) {
+  if (RO) return;
+  const o = orders.find(x => x.id === id);
+  if (!o || !confirm(`Удалить позицию «${o.parts[i].name}»${o.parts[i].pdf ? ' вместе с прикреплённым PDF' : ''}?`)) return;
+  o.parts.splice(i, 1);
+  syncStatus(o);
+  save(); render();
+}
+function addPart(id) {
+  if (RO) return;
+  const o = orders.find(x => x.id === id);
+  o.parts.push({ name: 'Новая позиция', qty: 1, mat: 0, tmin: 0, mark: '', dia: '', len: '',
+    type: 'detail', ops: [...STD_OPS], curIdx: 0, asmDone: false });
+  if (CLOSED.includes(o.status)) o.status = 'В работе';
+  save(); render();
+}
+function removeOrder(id) {
+  if (!confirm('Удалить заказ?')) return;
+  orders = orders.filter(o => o.id !== id);
+  save(); render();
+}
+
+/* ---------- Удаление всех заказов месяца ---------- */
+function deleteMonth() {
+  if (calYear === undefined) { calYear = new Date().getFullYear(); calMonth = new Date().getMonth(); }
+  const names = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+  const prefix = `${calYear}-${String(calMonth + 1).padStart(2, '0')}`;
+  const victims = orders.filter(o => (o.drawDate || '').startsWith(prefix));
+  if (!victims.length) {
+    alert(`В ${names[calMonth]} ${calYear} заказов нет — удалять нечего.`);
+    return;
+  }
+  const list = victims.slice(0, 5).map(o => `${o.customer ? o.customer + ': ' : ''}${o.part}`).join('; ');
+  const more = victims.length > 5 ? `\n… и ещё ${victims.length - 5}` : '';
+  if (!confirm(`Удалить заказы ${names[calMonth]} ${calYear} — всего ${victims.length}:\n${list}${more}\n\nВосстановить будет нельзя. Продолжить?`)) return;
+  const victimSet = new Set(victims);
+  orders = orders.filter(o => !victimSet.has(o));
+  save(); render();
+  alert(`Удалено заказов: ${victims.length}`);
+}
+
+/* ---------- Удаление всех заказов года ---------- */
+function deleteYear() {
+  if (calYear === undefined) { calYear = new Date().getFullYear(); calMonth = new Date().getMonth(); }
+  const victims = orders.filter(o => (o.drawDate || '').startsWith(String(calYear)));
+  if (!victims.length) {
+    alert(`В ${calYear} году заказов нет — удалять нечего.`);
+    return;
+  }
+  const list = victims.slice(0, 5).map(o => `${o.customer ? o.customer + ': ' : ''}${o.part}`).join('; ');
+  const more = victims.length > 5 ? `\n… и ещё ${victims.length - 5}` : '';
+  if (!confirm(`Удалить заказы ${calYear} года — всего ${victims.length}:\n${list}${more}\n\nВосстановить будет нельзя. Продолжить?`)) return;
+  const victimSet = new Set(victims);
+  orders = orders.filter(o => !victimSet.has(o));
+  save(); render();
+  alert(`Удалено заказов: ${victims.length}`);
+}
+
+/* ---------- Сохранение и загрузка данных (полный backup) ---------- */
+function backupJson() {
+  const blob = new Blob([JSON.stringify({ orders, rates, saved: new Date().toISOString() }, null, 2)],
+    { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Пчела_данные_${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function restoreJson(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!data.orders || !Array.isArray(data.orders)) { alert('Это не файл данных «Пчелы»'); return; }
+      if (!confirm(`Заменить ВСЕ заказы в базе (сейчас ${orders.length}) заказами из файла (${data.orders.length})?\n`
+        + 'Это увидят все пользователи. Перед этим лучше нажать «Сохранить данные», чтобы была копия.')) return;
+      orders = data.orders;
+      if (data.rates) rates = data.rates;
+      migrate();
+      render();
+      alert(`Восстановлено заказов: ${orders.length}`);
+    } catch (err) { alert('Не удалось прочитать файл: ' + err.message); }
+  };
+  reader.readAsText(file);
+  input.value = '';
+}
+
+/* ---------- Модальное окно позиции (включая маршрут детали) ---------- */
+function renderPartOpsEditor() {
+  document.getElementById('fpOpsEditor').innerHTML = draftPartOps.map((op, i) => `
+    <div class="op-row">
+      <button title="Вверх" onclick="movePOp(${i}, -1)">↑</button>
+      <button title="Вниз" onclick="movePOp(${i}, 1)">↓</button>
+      <input value="${esc(op)}" onchange="draftPartOps[${i}] = this.value" list="stdOps">
+      <button class="del" onclick="delPOp(${i})">✕</button>
+    </div>`).join('') +
+    `<div class="add-op-row">
+      <input id="newPOpName" list="stdOps" placeholder="Название операции…">
+      <button class="secondary" onclick="addDraftPOp()">+ Добавить</button>
+    </div>`;
+}
+function movePOp(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= draftPartOps.length) return;
+  [draftPartOps[i], draftPartOps[j]] = [draftPartOps[j], draftPartOps[i]];
+  renderPartOpsEditor();
+}
+function delPOp(i) { draftPartOps.splice(i, 1); renderPartOpsEditor(); }
+function addDraftPOp() {
+  const inp = document.getElementById('newPOpName');
+  const v = inp.value.trim();
+  if (v) { draftPartOps.push(v); inp.value = ''; renderPartOpsEditor(); }
+}
+function onPartTypeChange() {
+  const isAsm = document.getElementById('fpType').value === 'assembly';
+  document.getElementById('fpOpsRow').style.display = isAsm ? 'none' : '';
+  document.getElementById('fpAsmRow').style.display = isAsm ? '' : 'none';
+}
+function openPartModal(orderId, partIdx) {
+  partTarget = { orderId, partIdx };
+  const o = orders.find(x => x.id === orderId);
+  const p = o.parts[partIdx];
+  const g = id => document.getElementById(id);
+  g('fpName').value = p.name;
+  g('fpType').value = p.type || 'detail';
+  g('fpQty').value = p.qty;
+  g('fpMat').value = p.mat || 0;
+  g('fpTmin').value = p.tmin || 0;
+  setMarkSelect(g('fpMark'), g('fpMarkOther'), p.mark || '');
+  g('fpDia').value = p.dia || '';
+  g('fpLen').value = p.len || '';
+  g('fpAsm').checked = !!p.asmDone;
+  draftPartOps = (p.type === 'detail') ? [...(p.ops || STD_OPS)] : [];
+  onPartTypeChange();
+  renderPartOpsEditor();
+  g('partModalBg').classList.add('open');
+}
+function closePartModal() { document.getElementById('partModalBg').classList.remove('open'); }
+function savePart() {
+  if (!partTarget) return;
+  const o = orders.find(x => x.id === partTarget.orderId);
+  const p = o.parts[partTarget.partIdx];
+  const g = id => document.getElementById(id);
+  if (!g('fpName').value.trim()) { alert('Укажите наименование'); return; }
+  p.name = g('fpName').value.trim();
+  p.type = g('fpType').value;
+  p.qty = Math.max(1, parseInt(g('fpQty').value) || 1);
+  p.mat = Math.max(0, parseFloat(g('fpMat').value) || 0);
+  p.tmin = Math.max(0, parseFloat(g('fpTmin').value) || 0);
+  p.mark = (g('fpMark').value === '__other__') ? g('fpMarkOther').value.trim() : g('fpMark').value;
+  p.dia = parseFloat(g('fpDia').value) || '';
+  p.len = parseFloat(g('fpLen').value) || '';
+  if (p.type === 'assembly') {
+    p.ops = [];
+    p.asmDone = g('fpAsm').checked;
+    p.curIdx = 0;
+  } else {
+    const ops = draftPartOps.map(s => s.trim()).filter(Boolean);
+    p.ops = ops.length ? ops : [...STD_OPS];
+    p.curIdx = Math.min(p.curIdx || 0, p.ops.length);
+    p.asmDone = false;
+  }
+  if (!['Отгружено', 'Оплачено'].includes(o.status)) syncStatus(o);
+  save(); closePartModal(); render();
+}
+
+/* ---------- Вложения PDF ---------- */
+function addPdf(orderId, partIdx) {
+  partTarget = { orderId, partIdx };
+  document.getElementById('pdfFile').click();
+}
+function attachPdf(input) {
+  const file = input.files[0];
+  if (!file || !partTarget) { input.value = ''; return; }
+  if (!file.name.toLowerCase().endsWith('.pdf')) { alert('Можно прикрепить только PDF-файл'); input.value = ''; return; }
+  if (file.size > 3 * 1024 * 1024) { alert('Файл больше 3 МБ — браузерное хранилище может не вместить.'); input.value = ''; return; }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const o = orders.find(x => x.id === partTarget.orderId);
+    if (o && o.parts[partTarget.partIdx]) {
+      o.parts[partTarget.partIdx].pdf = { name: file.name, data: e.target.result };
+      save(); render();
+    }
+  };
+  reader.readAsDataURL(file);
+  input.value = '';
+}
+function openPdf(orderId, partIdx) {
+  const o = orders.find(x => x.id === orderId);
+  const p = o && o.parts[partIdx];
+  if (!p || !p.pdf) return;
+  const byteStr = atob(p.pdf.data.split(',')[1]);
+  const bytes = new Uint8Array(byteStr.length);
+  for (let i = 0; i < byteStr.length; i++) bytes[i] = byteStr.charCodeAt(i);
+  window.open(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), '_blank');
+}
+function delPdf(orderId, partIdx) {
+  const o = orders.find(x => x.id === orderId);
+  if (!o) return;
+  delete o.parts[partIdx].pdf;
+  save(); render();
+}
+
+/* ---------- Спецификация в PDF (через печать) ---------- */
+function specHtml(o) {
+  const rows = (o.parts.length ? o.parts : [{ name: '—', qty: o.qty, type: 'detail', curIdx: 0, mat: 0, tmin: 0, mark: '', dia: '', len: '', ops: [] }]).map((p, i) => {
+    const isAsm = p.type === 'assembly';
+    const opTxt = isAsm ? (p.asmDone ? 'собрано' : 'сборка не завершена')
+      : (partDone(o, p) ? 'изготовлено' : ((p.ops || [])[p.curIdx] || '—'));
+    return `
+    <tr>
+      <td>${i + 1}</td>
+      <td>${esc(p.name)}</td>
+      <td style="text-align:center">${isAsm ? 'Сборка' : 'Деталь'}</td>
+      <td style="text-align:center">${p.qty}</td>
+      ${RO ? '' : `<td style="text-align:right">${p.mat ? fmtMoney(p.mat) : '—'}</td>
+      <td style="text-align:center">${p.tmin || '—'}</td>`}
+      <td class="mark-${markClass(p.mark)}">${esc(p.mark || '—')}</td>
+      <td style="text-align:center">${esc(p.dia || '—')}</td>
+      <td style="text-align:center">${esc(p.len || '—')}</td>
+      <td style="text-align:center">${esc(opTxt)}</td>
+      <td style="text-align:center">${partPercent(o, p)}%</td>
+    </tr>`;
+  }).join('');
+  return `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">
+    <title>Спецификация — ${esc(o.part)}</title>
+    <style>
+      body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 32px; }
+      h1 { font-size: 20px; margin-bottom: 4px; }
+      .meta { color: #64748b; font-size: 13px; margin-bottom: 18px; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+      th { background: #e2ecf5; }
+      .routes { margin-top: 18px; font-size: 13px; color: #334155; }
+      .routes div { margin-bottom: 3px; }
+      @page { margin: 15mm; size: landscape; }
+    </style></head><body>
+    <h1>${pdfIcon('big')} Спецификация заказа «${esc(o.part)}»</h1>
+    <div class="meta">Заказчик: ${esc(o.customer || '—')} · Дата чертежей: ${fmtDate(o.drawDate)} · Срок: ${fmtDate(o.due)} · Статус: ${esc(o.status)} · Прогресс: ${orderPercent(o)}%${RO && !ME.showSum ? '' : ` · Сумма: ${fmtMoney(orderSum(o))} ₽`}${RO ? '' : ` · Время: ${fmtHours(orderTime(o))} ч`}</div>
+    <table>
+      <thead><tr><th>№</th><th>Наименование</th><th>Тип</th><th>Кол-во</th>${RO ? '' : '<th>Материал/кооп, ₽</th><th>Тшт, мин</th>'}<th>Марка</th><th>Диам., мм</th><th>Длина, мм</th><th>Операция</th><th>Прогресс</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="routes">
+      <b>Маршруты деталей:</b>
+      ${o.parts.filter(p => p.type === 'detail').map(p => `<div>• ${esc(p.name)}: ${(p.ops || []).map(esc).join(' → ') || '—'}</div>`).join('')}
+      ${RO ? '' : `<br><b>Цена нормочаса ${yearOf(o.drawDate) || '—'}:</b> ${fmtMoney(rateFor(o.drawDate))} ₽/ч`}
+    </div>
+    </body></html>`;
+}
+function printSpec(o) {
+  const w = window.open('', '_blank');
+  if (!w) { alert('Разрешите всплывающие окна, чтобы сформировать PDF'); return; }
+  w.document.write(specHtml(o));
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 300);
+}
+function exportSpecPdf(orderId) {
+  const o = orders.find(x => x.id === orderId);
+  if (o) printSpec(o);
+}
+function previewSpecDraft() {
+  const g = id => document.getElementById(id);
+  const part = g('fPart').value.trim() || 'Новый заказ';
+  const parts = draftParts.filter(p => p.name.trim()).map(p => ({
+    name: p.name, type: p.type || 'detail', qty: Math.max(1, parseInt(p.qty) || 1),
+    mat: +p.mat || 0, tmin: +p.tmin || 0, mark: p.mark, dia: p.dia, len: p.len,
+    ops: (p.type === 'assembly') ? [] : (p.ops && p.ops.length ? p.ops : [...STD_OPS]),
+    curIdx: 0, asmDone: false
+  }));
+  printSpec({ part, customer: g('fCust').value, drawDate: g('fDrawDate').value, due: g('fDue').value,
+    status: g('fStatus').value, parts });
+}
+
+/* ---------- Экспорт в Excel ---------- */
+function exportExcel() {
+  const rows = [];
+  rows.push(['Заказчик', 'Заказ', 'Позиция', 'Тип', 'Кол-во', 'Материал/кооп, ₽', 'Тшт, мин', 'Марка', 'Диаметр', 'Длина', 'Дата', 'Текущая операция', 'Прогресс, %', 'Статус', 'Примечание', 'Срок']);
+  orders.forEach(o => {
+    rows.push([o.customer || '', o.part, '(заказ целиком)', '', o.qty, '', '', '', '', '',
+      fmtDate(o.drawDate), '', orderPercent(o), o.status, o.notes || '', fmtDate(o.due)]);
+    (o.parts || []).forEach(p => {
+      rows.push([o.customer || '', o.part, p.name, p.type === 'assembly' ? 'Сборка' : 'Деталь',
+        p.qty, p.mat || '', p.tmin || '', p.mark || '', p.dia || '', p.len || '',
+        fmtDate(o.drawDate),
+        p.type === 'assembly' ? (p.asmDone ? 'собрано' : 'сборка не завершена') : (partDone(o, p) ? 'изготовлено' : ((p.ops || [])[p.curIdx] || '')),
+        partPercent(o, p), '', '', '']);
+    });
+  });
+  const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body>
+    <table border="1">${rows.map(r => '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')}</table>
+    </body></html>`;
+  const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Пчела_заказы_${new Date().toISOString().slice(0, 10)}.xls`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ---------- Шаблон импорта (два блока: заказы и инструкция) ---------- */
+function downloadTemplate() {
+  const ordersHtml = `
+    <table border="1">
+      <tr>
+        <th>Заказчик</th><th>Позиция</th><th>Материал/кооп</th><th>Тшт</th><th>Кол-во</th>
+        <th>Марка материала</th><th>Диаметр</th><th>Длина</th><th>Дата</th><th>Заказ</th><th>Статус</th>
+      </tr>
+      <tr><td>Интех</td><td>Корпус</td><td>1500</td><td>45</td><td>2</td><td>12Х18Н10Т</td><td>80</td><td>120</td><td>28.11.2026</td><td>КР-100</td><td>В работе</td></tr>
+      <tr><td>Интех</td><td>Крышка</td><td>600</td><td>20</td><td>2</td><td>12Х18Н10Т</td><td>80</td><td>40</td><td>28.11.2026</td><td>КР-100</td><td>В работе</td></tr>
+      <tr><td>Прайм</td><td>Фланец</td><td>900</td><td>30</td><td>18</td><td>Л63</td><td>60</td><td>25</td><td>20.11.2026</td><td>ФП-80</td><td>Оплачено</td></tr>
+      <tr><td>Прайм</td><td>Прокладка</td><td>200</td><td>5</td><td>36</td><td></td><td></td><td></td><td>20.11.2026</td><td>ФП-80</td><td>Оплачено</td></tr>
+    </table>`;
+  const instrHtml = `
+    <table border="1">
+      <tr><td>ШАБЛОН ИМПОРТА — «Пчела», упрощённая версия</td></tr>
+      <tr><td>Правила заполнения листа «Заказы»:</td></tr>
+      <tr><td>1. Название заказа повторяется в каждой строке его позиций — сайт сам соберёт строки в один заказ.</td></tr>
+      <tr><td>2. Дата — в формате ДД.ММ.ГГГГ (дата получения чертежей). Дата переносится в сайт ровно так, как указана в Excel.</td></tr>
+      <tr><td>3. Тшт — норма времени на одну деталь, в МИНУТАХ.</td></tr>
+      <tr><td>4. Материал/кооп — цена материала или кооперации в рублях на ОДНУ деталь. Стоимость за ед. сайт считает сам:</td></tr>
+      <tr><td>материал/кооп + Тшт ÷ 60 × цена нормочаса года (год берётся по дате чертежей).</td></tr>
+      <tr><td>5. Диаметр и Длина — размеры детали в мм.</td></tr>
+      <tr><td>6. Марка материала — впишите одну из: 12Х17, 12Х18Н10Т, 30ХГСА, 40Х13, Ст45 (чёрные), Л63 (оранжевая), Капролон, Фторопласт (зелёные), Д16Т (синяя) или «другой…» — впишите свою.</td></tr>
+      <tr><td>7. Статус — В работе, Ожидание, Остановлен, Готов к отгрузке, Отгружено, Оплачено. Если не указан — «В работе». «Оплачено» считается закрытым.</td></tr>
+      <tr><td>8. Строки с примерами перед импортом удалите. Пустые ячейки допустимы — «не заполнено».</td></tr>
+      <tr><td>9. Порядок столбцов менять не обязательно — импортёр находит их по названиям.</td></tr>
+      <tr><td>10. Все импортированные позиции считаются деталями со стандартным маршрутом. Тип «Сборка» и индивидуальные маршруты задаются на сайте.</td></tr>
+    </table>`;
+  const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body>
+    ${ordersHtml}
+    <br><br>
+    ${instrHtml}
+    </body></html>`;
+  const blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Пчела_шаблон_импорта.xls';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ---------- Импорт из Excel ---------- */
+function importExcel(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const name = file.name.toLowerCase();
+
+  /* Настоящий .xlsx: ищем лист «Заказы», иначе первый лист.
+     cellDates: true — ячейки с датами читаются как даты,
+     и колонка «Дата» заполняется датами из Excel (ДД.ММ.ГГГГ). */
+  if (name.endsWith('.xlsx') && typeof XLSX !== 'undefined') {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+        const sheetName = wb.Sheets && wb.SheetNames.find(n => /заказ/i.test(n)) || wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        const table = XLSX.utils.sheet_to_json(ws, { header: 1 }).map(r =>
+          r.map(c => (c instanceof Date && !isNaN(c)) ? toDMY(c) : String(c ?? '').trim()));
+        finishImport(table, input);
+      } catch (err) { alert('Не удалось прочитать файл: ' + err.message); input.value = ''; }
+    };
+    reader.readAsArrayBuffer(file);
+    return;
+  }
+  if (name.endsWith('.xlsx')) {
+    alert('Для чтения .xlsx нужен интернет (SheetJS не загрузился). Используйте шаблон .xls или CSV.');
+    input.value = ''; return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const text = e.target.result;
+    const table = name.endsWith('.csv') ? parseCSV(text) : parseXlsHtml(text);
+    finishImport(table, input);
+  };
+  reader.readAsText(file, 'utf-8');
+}
+function finishImport(table, input) {
+  if (!table || table.length < 2) { alert('В файле не найдено строк с данными'); input.value = ''; return; }
+  const added = buildFromRows(table);
+  if (!added) alert('Не удалось распознать таблицу. Заполните лист «Заказы» шаблона: Заказчик, Позиция, Материал/кооп, Тшт, Кол-во, Марка, Диаметр, Длина, Дата, Заказ, Статус');
+  else { save(); render(); alert(`Добавлено заказов: ${added}`); }
+  input.value = '';
+}
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return null;
+  const delim = lines[0].includes(';') ? ';' : (lines[0].includes('\t') ? '\t' : ',');
+  return lines.map(l => l.split(delim).map(c => c.trim().replace(/^"|"$/g, '')));
+}
+function parseXlsHtml(text) {
+  try {
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    const trs = [...doc.querySelectorAll('table tr')];
+    if (!trs.length) return null;
+    return trs.map(tr => [...tr.querySelectorAll('td,th')].map(td => td.textContent.trim()));
+  } catch (e) { return null; }
+}
+
+/* Колонки ищутся по названиям, порядок не важен.
+   Шаблон «Пчела»: Заказчик | Позиция | Материал/кооп | Тшт | Кол-во | Марка | Диаметр | Длина | Дата | Заказ | Статус */
+function detectCols(table) {
+  const head = (table[0] || []).map(c => (c || '').toLowerCase());
+  const find = (...keys) => head.findIndex(h => keys.some(k => h.includes(k)));
+  const cust = find('заказчик');
+  /* «Заказ» — первая колонка со словом «заказ», не совпадающая с «Заказчик» */
+  let order = head.findIndex((h, i) => i !== cust && h.includes('заказ'));
+  if (order === -1) order = cust;
+  const cols = {
+    cust, order,
+    date:  find('дата'),
+    part:  find('позиция', 'деталь', 'спецификац'),
+    qty:   find('кол'),
+    mat:   find('материал'),
+    tmin:  find('тшт'),
+    mark:  find('марка'),
+    dia:   find('диаметр'),
+    len:   find('длина'),
+    due:   find('срок'),
+    status: find('статус'),
+    note:  find('примеч'),
+  };
+  /* Шапки нет — считаем, что колонки идут в порядке шаблона «Пчела» */
+  if (cols.part === -1 && !head.some(h => h)) {
+    return { cust: 0, order: 9, date: 8, part: 1, qty: 4, mat: 2, tmin: 3, mark: 5, dia: 6, len: 7, due: -1, status: 10, note: -1, headerless: true };
+  }
+  return cols;
+}
+function buildFromRows(table) {
+  const cols = detectCols(table);
+  const get = (r, i) => (i >= 0 && i < r.length) ? r[i] : '';
+  const num = v => { const x = parseFloat(String(v).replace(',', '.')); return isNaN(x) ? 0 : x; };
+  const start = cols.headerless ? 0 : 1;
+  const orderList = [];
+  let current = null;
+  for (let i = start; i < table.length; i++) {
+    const r = table[i];
+    if (!r || r.every(c => !c)) continue;
+    const joined = r.join(' ');
+    /* Строки-заголовки и листы с инструкциями пропускаем */
+    const isHeader = !current && (
+      /заказ|дата|статус/i.test(get(r, cols.order)) ||
+      /шаблон|правил|инструкц|импорт/i.test(joined)
+    );
+    if (isHeader) continue;
+    const orderName = get(r, cols.order);
+    if (orderName && orderName !== '(заказ целиком)') {
+      /* Каждая строка с названием заказа создаёт отдельный заказ:
+         повторы «Заказа» и «позиции спецификации» вставляются как есть, без объединения */
+      {
+        /* Дата берётся строго из файла; если ячейка пуста — текущая дата */
+        const fileDate = parseDate(get(r, cols.date));
+        current = {
+          customer: get(r, cols.cust),
+          part: orderName,
+          drawDate: fileDate || new Date().toISOString().slice(0, 10),
+          qty: 1, due: parseDate(get(r, cols.due)) || '',
+          status: STATUSES.includes(get(r, cols.status)) ? get(r, cols.status)
+            : (get(r, cols.status) === 'Выполнен' ? 'Готов к отгрузке' : 'В работе'),
+          notes: get(r, cols.note) || '',
+          parts: []
+        };
+        orderList.push(current);
+      }
+    }
+    if (!current) continue;
+    const partName = get(r, cols.part);
+    if (!partName || partName === '(заказ целиком)' || /позиция|деталь/i.test(partName)) continue;
+    current.parts.push({
+      name: partName,
+      qty: Math.max(1, parseInt(get(r, cols.qty)) || 1),
+      mat: num(get(r, cols.mat)),
+      tmin: num(get(r, cols.tmin)),
+      mark: get(r, cols.mark),
+      dia: num(get(r, cols.dia)) || '',
+      len: num(get(r, cols.len)) || ''
+    });
+    if (!current.customer && get(r, cols.cust)) current.customer = get(r, cols.cust);
+    if (get(r, cols.date) && parseDate(get(r, cols.date))) current.drawDate = parseDate(get(r, cols.date));
+    if (!current.due && get(r, cols.due)) current.due = parseDate(get(r, cols.due));
+    if (!current.notes && get(r, cols.note)) current.notes = get(r, cols.note);
+    if (get(r, cols.status) && STATUSES.includes(get(r, cols.status))) current.status = get(r, cols.status);
+  }
+  if (!orderList.length) return 0;
+
+  let count = 0;
+  orderList.forEach(g => {
+    const parts = g.parts.map(p => ({
+      name: p.name, qty: p.qty, mat: p.mat, tmin: p.tmin, mark: p.mark, dia: p.dia, len: p.len,
+      type: 'detail', ops: [...STD_OPS], curIdx: 0, asmDone: false
+    }));
+    if (g.status === 'Выполнен') g.status = 'Готов к отгрузке';
+    if (['Отгружено', 'Оплачено'].includes(g.status)) parts.forEach(p => p.curIdx = p.ops.length);
+    const obj = {
+      id: newId(),
+      customer: g.customer, part: g.part, drawDate: g.drawDate, qty: g.qty, due: g.due || '',
+      parts, status: g.status, notes: g.notes
+    };
+    syncStatus(obj);
+    orders.push(obj);
+    count++;
+  });
+  return count;
+}
+
+/* ---------- Модальное окно заказа: редактор спецификации ---------- */
+function renderSpecEditor() {
+  document.getElementById('specEditor').innerHTML = draftParts.map((p, i) => `
+    <div class="sp-row">
+      <input value="${esc(p.name)}" placeholder="Наименование" onchange="draftParts[${i}].name = this.value; autoFillDraft(${i}, this.value)">
+      <select onchange="draftParts[${i}].type = this.value">
+        <option value="detail" ${(p.type || 'detail') === 'detail' ? 'selected' : ''}>Деталь</option>
+        <option value="assembly" ${p.type === 'assembly' ? 'selected' : ''}>Сборка</option>
+      </select>
+      <input type="number" min="1" value="${p.qty}" onchange="draftParts[${i}].qty = this.value">
+      <input type="number" min="0" value="${p.mat || ''}" placeholder="0" onchange="draftParts[${i}].mat = this.value">
+      <input type="number" min="0" step="0.1" value="${p.tmin || ''}" placeholder="0" onchange="draftParts[${i}].tmin = this.value">
+      ${markSelectHtml(p.mark, 'onchange="draftParts[' + i + '].mark = markFromSelect(this)"', 'onchange="draftParts[' + i + '].mark = this.value"')}
+      <input type="number" min="0" step="0.1" value="${p.dia || ''}" onchange="draftParts[${i}].dia = this.value">
+      <input type="number" min="0" step="0.1" value="${p.len || ''}" onchange="draftParts[${i}].len = this.value">
+      <button onclick="delDraftPart(${i})">✕</button>
+    </div>`).join('') +
+    `<div><button class="secondary" style="font-size:12px; padding:4px 10px" onclick="addDraftPart()">+ позиция спецификации</button></div>`;
+}
+function addDraftPart() { draftParts.push({ name: '', type: 'detail', qty: 1, mat: 0, tmin: 0, mark: '', dia: '', len: '', ops: [...STD_OPS] }); renderSpecEditor(); }
+function delDraftPart(i) { draftParts.splice(i, 1); renderSpecEditor(); }
+
+function normPartName(v) { return String(v || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+function findLastPart(name) {
+  const q = normPartName(name);
+  if (!q) return null;
+  let best = null;
+  for (const o of orders) for (const p of (o.parts || [])) {
+    if (normPartName(p.name) === q) {
+      const d = o.drawDate || '';
+      if (!best || d > best._d) best = Object.assign({}, p, { _d: d });
+    }
+  }
+  return best;
+}
+function autoFillDraft(i, name) {
+  const src = findLastPart(name);
+  if (!src || !draftParts[i]) return;
+  const d = draftParts[i]; let t = false;
+  if (!(+d.mat > 0) && src.mat) { d.mat = src.mat; t = true; }
+  if (!(+d.tmin > 0) && src.tmin) { d.tmin = src.tmin; t = true; }
+  if (!d.mark && src.mark) { d.mark = src.mark; t = true; }
+  if (!d.dia && src.dia) { d.dia = src.dia; t = true; }
+  if (!d.len && src.len) { d.len = src.len; t = true; }
+  if (t) renderSpecEditor();
+}
+function autoFillPartModal() {
+  const src = findLastPart(document.getElementById('fpName').value);
+  if (!src) return;
+  const g = id => document.getElementById(id);
+  if (!(parseFloat(g('fpMat').value) > 0) && src.mat) g('fpMat').value = src.mat;
+  if (!(parseFloat(g('fpTmin').value) > 0) && src.tmin) g('fpTmin').value = src.tmin;
+  if (!g('fpMark').value && src.mark) setMarkSelect(g('fpMark'), g('fpMarkOther'), src.mark);
+  if (!g('fpDia').value && src.dia) g('fpDia').value = src.dia;
+  if (!g('fpLen').value && src.len) g('fpLen').value = src.len;
+}
+function openModal() {
+  if (RO) return;
+  editId = null;
+  draftParts = [{ name: '', type: 'detail', qty: 1, mat: 0, tmin: 0, mark: '', dia: '', len: '', ops: [...STD_OPS] }];
+  const g = id => document.getElementById(id);
+  g('modalTitle').textContent = 'Новый заказ';
+  g('fPart').value = ''; g('fCust').value = '';
+  g('fDrawDate').value = new Date().toISOString().slice(0, 10);
+  g('fDue').value = ''; g('fStatus').value = 'В работе';
+  renderSpecEditor();
+  g('modalBg').classList.add('open');
+}
+function editOrder(id) {
+  if (RO) return;
+  const o = orders.find(x => x.id === id);
+  if (!o) return;
+  editId = id;
+  draftParts = o.parts.map((p, i) => ({ _src: i, name: p.name, type: p.type || 'detail', qty: p.qty, mat: p.mat, tmin: p.tmin, mark: p.mark, dia: p.dia, len: p.len, ops: [...(p.ops || STD_OPS)] }));
+  const g = id => document.getElementById(id);
+  g('modalTitle').textContent = 'Редактирование заказа';
+  g('fPart').value = o.part; g('fCust').value = o.customer || '';
+  g('fDrawDate').value = o.drawDate || ''; g('fDue').value = o.due || '';
+  g('fStatus').value = o.status;
+  renderSpecEditor();
+  g('modalBg').classList.add('open');
+}
+function closeModal() { document.getElementById('modalBg').classList.remove('open'); }
+function saveOrder() {
+  const g = id => document.getElementById(id);
+  const part = g('fPart').value.trim();
+  const drawDate = g('fDrawDate').value;
+  if (!part || !drawDate) { alert('Заполните наименование и дату получения чертежей'); return; }
+  const newParts = draftParts
+    .filter(p => p.name.trim())
+    .map(p => {
+      const isAsm = p.type === 'assembly';
+      const ops = isAsm ? [] : ((p.ops || []).filter(op => op.trim()).length ? p.ops.filter(op => op.trim()) : [...STD_OPS]);
+      return { name: p.name.trim(), type: p.type || 'detail', qty: Math.max(1, parseInt(p.qty) || 1),
+        mat: +p.mat || 0, tmin: +p.tmin || 0, mark: (p.mark || '').trim(), dia: +p.dia || '', len: +p.len || '',
+        ops, curIdx: 0, asmDone: false, _src: p._src };
+    });
+  if (!newParts.length) newParts.push({ name: part, type: 'detail', qty: 1, mat: 0, tmin: 0, mark: '', dia: '', len: '', ops: [...STD_OPS], curIdx: 0, asmDone: false });
+
+  const data = { part, customer: g('fCust').value.trim(), drawDate,
+    due: g('fDue').value, status: g('fStatus').value };
+  if (editId) {
+    const o = orders.find(x => x.id === editId);
+    Object.assign(o, data);
+    const merged = newParts.map(p => {
+      /* Берём прогресс и PDF той же позиции, а не позиции с тем же номером строки:
+         раньше после удаления строки в середине PDF «переезжал» на соседнюю деталь */
+      const old = p._src !== undefined ? o.parts[p._src] : null;
+      delete p._src;
+      if (!old) return p;
+      const res = { ...p };
+      if (old.pdf) res.pdf = old.pdf;
+      if (p.type === 'detail' && old.type === 'detail') res.curIdx = Math.min(old.curIdx, p.ops.length);
+      if (p.type === 'assembly') res.asmDone = old.type === 'assembly' ? old.asmDone : false;
+      return res;
+    });
+    o.parts = merged;
+    syncStatus(o);
+  } else {
+    newParts.forEach(p => delete p._src);
+    const obj = { id: newId(), ...data, parts: newParts, notes: '' };
+    syncStatus(obj);
+    orders.push(obj);
+  }
+  save(); closeModal(); render();
+}
+
+/* ---------- Календарь (мини, в шапке) ---------- */
+function renderCalendar() {
+  const now = new Date();
+  if (calYear === undefined) { calYear = now.getFullYear(); calMonth = now.getMonth(); }
+  const names = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+  document.getElementById('calMonth').textContent = `${names[calMonth]} ${String(calYear).slice(-2)}`;
+
+  const first = new Date(calYear, calMonth, 1);
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const offset = (first.getDay() + 6) % 7;
+
+  const today = new Date().toDateString();
+  const dueMap = new Map();
+  orders.forEach(o => {
+    if (!o.due || CLOSED.includes(o.status)) return;
+    const late = localDate(o.due) < new Date(today);
+    const prev = dueMap.get(o.due) || { late: false, orders: [] };
+    prev.orders.push(`${o.customer ? o.customer + ': ' : ''}${o.part} (${o.qty} шт.)`);
+    prev.late = prev.late || late;
+    dueMap.set(o.due, prev);
+  });
+
+  let html = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d => `<span class="dow">${d}</span>`).join('');
+  for (let i = 0; i < offset; i++) html += '<span class="day other"></span>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const isToday = new Date(calYear, calMonth, d).toDateString() === today;
+    const mark = dueMap.get(iso);
+    const tip = mark ? ` title="К отгрузке: ${esc(mark.orders.join('; '))}${mark.late ? ' (ПРОСРОЧЕНО)' : ''}"` : '';
+    html += `<span class="day${isToday ? ' today' : ''}${mark ? ' has-due' : ''}"${tip}>${d}${mark ? `<i class="dot ${mark.late ? 'late' : 'due'}"></i>` : ''}</span>`;
+  }
+  document.getElementById('calGrid').innerHTML = html;
+}
+function calShift(dir) {
+  calMonth += dir;
+  if (calMonth < 0) { calMonth = 11; calYear--; }
+  if (calMonth > 11) { calMonth = 0; calYear++; }
+  renderCalendar();
+}
+
+/* ---------- Инициализация ---------- */
+document.getElementById('search').addEventListener('input', render);
+document.getElementById('filterStatus').addEventListener('change', render);
+document.getElementById('filterCust').addEventListener('change', render);
+document.getElementById('filterMonth').addEventListener('change', render);
+document.getElementById('modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg') closeModal(); });
+document.getElementById('partModalBg').addEventListener('click', e => { if (e.target.id === 'partModalBg') closePartModal(); });
+window.addEventListener('resize', fitSpecRows);
+window.addEventListener('focus', refreshFromServer);
+setInterval(refreshFromServer, 60000);
+load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswordModal(true); })
+  .catch(e => {
+    document.getElementById('ordersBody').innerHTML =
+      `<tr><td colspan="12" class="load-err">Не удалось загрузить заказы: ${esc(errText(e))}</td></tr>`;
+  });
+</script>
+</body>
+</html>

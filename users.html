@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Пользователи — Пчела</title>
+<style>
+  :root { --bg: #f2f7fb; --card: #fff; --text: #1e293b; --muted: #5b6b80; --blue: #3b82f6; --blue-dark: #1d4ed8;
+          --blue-soft: #dbeafe; --line: #e2ecf5; --border: #d5e1ec; --danger: #dc2626; --green: #15803d; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); }
+  header { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; box-shadow: 0 1px 4px rgba(30,60,90,.06); }
+  header h1 { font-size: 24px; color: var(--blue-dark); }
+  header a { color: var(--blue-dark); font-weight: 600; text-decoration: none; font-size: 14px; }
+  header .sp { flex: 1; }
+  main { max-width: 1250px; margin: 24px auto; padding: 0 20px; }
+  .card { background: var(--card); border-radius: 12px; box-shadow: 0 1px 3px rgba(30,60,90,.06); overflow-x: auto; margin-bottom: 22px; }
+  .card h2 { font-size: 16px; padding: 16px 16px 0; }
+  .status { padding: 12px 16px; font-size: 14px; display: flex; gap: 18px; flex-wrap: wrap; }
+  .status b.ok { color: var(--green); } .status b.no { color: var(--danger); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; padding: 11px 10px; background: var(--blue-soft); color: var(--blue-dark); font-size: 12px; text-transform: uppercase; white-space: nowrap; }
+  td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr.off td { color: var(--muted); }
+  .role { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .role.admin { background: #fee2e2; color: #991b1b; } .role.worker { background: var(--blue-soft); color: var(--blue-dark); }
+  .role.customer { background: #dcfce7; color: #166534; }
+  button { padding: 8px 14px; border: 1px solid transparent; border-radius: 8px; background: var(--blue-dark); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+  button.secondary { background: var(--card); color: var(--text); border-color: var(--border); }
+  button.danger { background: var(--card); color: var(--danger); border-color: #fecaca; }
+  td .acts { display: flex; gap: 6px; } td .acts button { padding: 5px 9px; font-size: 12px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(30,50,70,.35); z-index: 10; align-items: center; justify-content: center; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--card); border-radius: 14px; padding: 24px; width: min(560px, 95vw); max-height: 92vh; overflow-y: auto; }
+  .modal h2 { font-size: 18px; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .row { margin-bottom: 12px; } .row.full { grid-column: 1 / -1; }
+  .row label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .row input, .row select { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+  .row .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+  .err { color: var(--danger); font-size: 14px; min-height: 18px; }
+  .pwbox { background: #fefce8; border: 1px solid #fde047; border-radius: 10px; padding: 14px; margin: 10px 0; font-size: 14px; line-height: 1.5; }
+  .pwbox code { font-size: 22px; font-weight: 800; letter-spacing: 1px; background: #fff; padding: 2px 8px; border-radius: 6px; user-select: all; }
+  [hidden] { display: none !important; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+</head>
+<body>
+<header>
+  <h1>Пользователи</h1>
+  <a href="app.html">← к заказам</a>
+  <span class="sp"></span>
+  <button onclick="openForm(null)">+ Добавить пользователя</button>
+</header>
+<main>
+  <section class="card">
+    <div class="status" id="status"></div>
+  </section>
+  <section class="card">
+    <table>
+      <thead><tr><th>Почта (логин)</th><th>Имя</th><th>Роль</th><th>Видит заказы</th><th>Последний вход</th><th></th></tr></thead>
+      <tbody id="list"><tr><td colspan="6" class="muted">Загрузка…</td></tr></tbody>
+    </table>
+  </section>
+  <section class="card">
+    <h2>Журнал (последние 200 событий)</h2>
+    <table>
+      <thead><tr><th>Когда</th><th>Логин</th><th>Событие</th><th>Подробно</th><th>IP</th></tr></thead>
+      <tbody id="audit"></tbody>
+    </table>
+  </section>
+</main>
+
+<div class="modal-bg" id="formBg">
+  <div class="modal">
+    <h2 id="formTitle">Новый пользователь</h2>
+    <div class="grid">
+      <div class="row"><label>Почта — это и логин, и куда приходит код</label><input id="fEmail" type="email" autocomplete="off" placeholder="ivanov@mail.ru"></div>
+      <div class="row"><label>Имя</label><input id="fName" placeholder="Иванов Иван"></div>
+      <div class="row full"><label>Роль</label>
+        <select id="fRole" onchange="onRole()">
+          <option value="worker">Рабочий — всё, кроме управления пользователями</option>
+          <option value="customer">Заказчик — видит только свои заказы</option>
+          <option value="admin">Администратор — всё + добавляет пользователей</option>
+        </select>
+      </div>
+      <div class="row full" id="custRow"><label>Какие заказы видит (заказчик в таблице заказов)</label>
+        <input id="fCustomer" list="custList" placeholder="Интех">
+        <div class="hint">Название должно совпадать с колонкой «Заказчик» в заказах.</div>
+      </div>
+      <div class="row full"><label>Доступ</label>
+        <select id="fActive"><option value="1">Включён</option><option value="0">Отключён</option></select>
+      </div>
+      <div class="row full" id="pwRow"><label>Пароль</label>
+        <input id="fPassword" type="text" autocomplete="off" placeholder="оставьте пустым — сайт придумает сам">
+        <div class="hint">Это временный пароль: при первом входе пользователь заменит его на свой.</div>
+      </div>
+    </div>
+    <div class="err" id="formErr"></div>
+    <div class="btns">
+      <button class="secondary" onclick="closeForm()">Отмена</button>
+      <button onclick="saveForm()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="pwBg">
+  <div class="modal">
+    <h2>Данные для входа</h2>
+    <div class="pwbox" id="pwText"></div>
+    <p class="muted">Передайте их человеку лично или в мессенджере. Пароль показывается один раз — потом его не будет видно. При первом входе сайт попросит придумать свой пароль.</p>
+    <div class="btns"><button onclick="document.getElementById('pwBg').classList.remove('open')">Понятно</button></div>
+  </div>
+</div>
+<datalist id="custList"></datalist>
+
+<script>
+const ROLE = { admin: 'Администратор', worker: 'Рабочий', customer: 'Заказчик' };
+const EV = { login_ok: 'Вход', password_changed: 'Смена пароля', password_reset: 'Выдан новый пароль',
+  user_created: 'Пользователь создан', user_updated: 'Пользователь изменён', user_deleted: 'Пользователь удалён',
+  order_deleted: 'Удалён заказ' };
+let users = [], editing = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const fmtTs = t => t ? new Date(t).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+
+/* Изменения пользователей — через функцию admin-users (ей можно создавать аккаунты) */
+async function adminCall(body) {
+  const { data, error } = await sb.functions.invoke('admin-users', { body });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
+    if (/failed to send|fetch/i.test(msg)) msg = 'Функция admin-users не отвечает — проверьте, что она создана в Supabase (см. инструкцию)';
+    throw new Error(msg);
+  }
+  return data;
+}
+async function load() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { location.href = 'index.html'; return; }
+  const { data: me } = await sb.rpc('my_profile');
+  if (!me || !me.verified) { location.href = 'index.html'; return; }
+  if (me.role !== 'admin') { location.href = 'app.html'; return; }
+  const r = await sb.from('profiles').select('*').order('role').order('email');
+  if (r.error) throw r.error;
+  users = r.data;
+  $('status').innerHTML = '<span>Новый пользователь получает временный пароль и при первом входе придумывает свой. Код входа всегда приходит на почту.</span>';
+  $('list').innerHTML = users.map(u => `<tr class="${u.active ? '' : 'off'}">
+      <td><b>${esc(u.email)}</b>${u.active ? '' : ' <span class="muted">(отключён)</span>'}${u.must_change ? '<br><span class="muted">ещё не сменил временный пароль</span>' : ''}</td>
+      <td>${esc(u.name)}</td>
+      <td><span class="role ${u.role}">${ROLE[u.role]}</span></td>
+      <td>${u.role === 'customer' ? esc(u.customer) : '<span class="muted">все</span>'}</td>
+      <td>${fmtTs(u.last_login)}</td>
+      <td><div class="acts">
+        <button class="secondary" onclick="openForm('${u.id}')">Изм.</button>
+        <button class="secondary" onclick="resetPw('${u.id}')">Новый пароль</button>
+        <button class="danger" onclick="delUser('${u.id}')">Удалить</button>
+      </div></td></tr>`).join('');
+  const c = await sb.rpc('customer_names');
+  const names = (c.data || []).map(x => typeof x === 'string' ? x : Object.values(x)[0]);
+  $('custList').innerHTML = names.map(x => `<option>${esc(x)}</option>`).join('');
+  const a = await sb.from('audit').select('*').order('id', { ascending: false }).limit(200);
+  $('audit').innerHTML = (a.data || []).map(e => `<tr><td>${fmtTs(e.ts)}</td><td>${esc(e.email)}</td><td>${esc(EV[e.action] || e.action)}</td>`
+    + `<td>${esc(e.detail)}</td><td></td></tr>`).join('') || '<tr><td colspan="5" class="muted">пусто</td></tr>';
+}
+function onRole() { $('custRow').hidden = $('fRole').value !== 'customer'; }
+function openForm(id) {
+  editing = id ? users.find(u => u.id === id) : null;
+  const u = editing || { email: '', name: '', role: 'worker', customer: '', active: true };
+  $('formTitle').textContent = editing ? 'Пользователь ' + u.email : 'Новый пользователь';
+  $('fEmail').value = u.email; $('fName').value = u.name; $('fRole').value = u.role;
+  $('fCustomer').value = u.customer; $('fActive').value = u.active ? '1' : '0'; $('fPassword').value = '';
+  $('pwRow').hidden = !!editing;
+  $('formErr').textContent = '';
+  onRole();
+  $('formBg').classList.add('open');
+  $('fEmail').focus();
+}
+function closeForm() { $('formBg').classList.remove('open'); }
+function showPassword(email, pw) {
+  const site = location.origin + location.pathname.replace(/users\.html$/, '');
+  $('pwText').innerHTML = `Адрес сайта: <b>${esc(site)}</b><br>Почта: <code>${esc(email)}</code><br>Пароль: <code>${esc(pw)}</code>`;
+  $('pwBg').classList.add('open');
+}
+async function saveForm() {
+  const body = { action: editing ? 'update' : 'create', id: editing && editing.id,
+    email: $('fEmail').value.trim(), name: $('fName').value.trim(), role: $('fRole').value,
+    customer: $('fCustomer').value.trim(), active: $('fActive').value === '1' };
+  if (!editing) body.password = $('fPassword').value;
+  try {
+    const j = await adminCall(body);
+    closeForm();
+    await load();
+    if (j.password) showPassword(body.email, j.password);
+  } catch (e) { $('formErr').textContent = e.message; }
+}
+async function resetPw(id) {
+  const u = users.find(x => x.id === id);
+  if (!confirm(`Выдать «${u.email}» новый временный пароль? Старый перестанет работать.`)) return;
+  try { const j = await adminCall({ action: 'reset', id }); await load(); showPassword(u.email, j.password); }
+  catch (e) { alert(e.message); }
+}
+async function delUser(id) {
+  const u = users.find(x => x.id === id);
+  if (!confirm(`Удалить пользователя «${u.email}»? Он больше не сможет войти.`)) return;
+  try { await adminCall({ action: 'delete', id }); await load(); } catch (e) { alert(e.message); }
+}
+$('formBg').addEventListener('click', e => { if (e.target.id === 'formBg') closeForm(); });
+load().catch(e => { $('list').innerHTML = `<tr><td colspan="6" class="err">${esc(e.message)}</td></tr>`; });
+</script>
+</body>
+</html>

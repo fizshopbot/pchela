@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Вход — Пчела</title>
+<style>
+  :root { --bg: #f2f7fb; --card: #fff; --text: #1e293b; --muted: #5b6b80; --blue: #3b82f6; --blue-dark: #1d4ed8;
+          --blue-soft: #dbeafe; --border: #d5e1ec; --danger: #dc2626; --green: #15803d; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .box { background: var(--card); border-radius: 16px; box-shadow: 0 4px 24px rgba(30,60,90,.10); padding: 32px 30px; width: min(400px, 100%); }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+  .brand h1 { font-size: 30px; font-weight: 800; color: var(--blue-dark); }
+  .brand h1 em { color: var(--blue); font-style: normal; }
+  .brand .sub { font-size: 13px; color: var(--muted); }
+  h2 { font-size: 18px; margin-bottom: 6px; }
+  p.lead { font-size: 14px; color: var(--muted); margin-bottom: 18px; line-height: 1.45; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+  input { width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 9px; font-size: 16px; margin-bottom: 14px; }
+  input:focus { outline: 2px solid var(--blue-soft); border-color: var(--blue); }
+  input.code { font-size: 26px; letter-spacing: 8px; text-align: center; font-weight: 700; }
+  button { width: 100%; padding: 12px; border: none; border-radius: 9px; background: var(--blue-dark); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  button.link { background: none; color: var(--blue-dark); font-size: 14px; font-weight: 600; padding: 8px; margin-top: 8px; }
+  button.link:disabled { color: var(--muted); cursor: default; opacity: 1; }
+  .err { color: var(--danger); font-size: 14px; min-height: 20px; margin-bottom: 10px; }
+  .foot { margin-top: 18px; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.4; }
+  [hidden] { display: none !important; }
+  .warn { background: #fef3c7; border: 1px solid #fde68a; color: #92400e; border-radius: 9px; padding: 10px 12px; font-size: 14px; margin-bottom: 14px; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+</head>
+<body>
+<div class="box">
+  <div class="brand">
+    <svg width="58" height="58" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="30" fill="#fdf6d8" stroke="#111827" stroke-width="3"/>
+      <ellipse cx="24" cy="20" rx="11" ry="6.5" fill="#fff" stroke="#111827" stroke-width="2" transform="rotate(-32 24 20)"/>
+      <ellipse cx="41" cy="20" rx="11" ry="6.5" fill="#fff" stroke="#111827" stroke-width="2" transform="rotate(32 41 20)"/>
+      <ellipse cx="33" cy="38" rx="17" ry="12" fill="#fde047" stroke="#111827" stroke-width="2.5"/>
+      <rect x="26" y="27" width="5" height="22" rx="2" fill="#111827"/><rect x="35" y="27" width="5" height="22" rx="2" fill="#111827"/>
+      <circle cx="15" cy="38" r="6" fill="#111827"/><polygon points="50,38 58,38 52.5,43.5" fill="#111827"/>
+    </svg>
+    <div><h1>Пче<em>ла</em></h1><div class="sub">диспетчеризация производства</div></div>
+  </div>
+
+  <div class="warn" id="notReady" hidden>Сайт ещё не подключён к базе: впишите адрес и ключ Supabase в файл <b>config.js</b>.</div>
+
+  <form id="step1" autocomplete="on">
+    <h2>Вход</h2>
+    <p class="lead">Доступ только для сотрудников и заказчиков. Почту и пароль выдаёт администратор.</p>
+    <label for="email">Почта</label>
+    <input id="email" name="username" type="email" autocomplete="username" required autofocus>
+    <label for="password">Пароль</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <div class="err" id="err1"></div>
+    <button id="btn1" type="submit">Продолжить</button>
+  </form>
+
+  <form id="step2" hidden>
+    <h2>Код из письма</h2>
+    <p class="lead" id="sentTo"></p>
+    <label for="code">Код</label>
+    <input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+    <div class="err" id="err2"></div>
+    <button id="btn2" type="submit">Войти</button>
+    <button id="resend" class="link" type="button" disabled>Отправить код ещё раз</button>
+    <button id="back" class="link" type="button">← Другой пользователь</button>
+  </form>
+
+  <div class="foot">Забыли пароль — обратитесь к администратору.<br>Письмо не пришло — проверьте папку «Спам».</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let timer = null;
+/* Между шагами помним почту и одноразовый ключ (на случай перезагрузки страницы) */
+const pend = {
+  get() { try { return JSON.parse(sessionStorage.getItem('pchela_pending') || 'null'); } catch (e) { return null; } },
+  set(v) { sessionStorage.setItem('pchela_pending', JSON.stringify(v)); },
+  clear() { sessionStorage.removeItem('pchela_pending'); },
+};
+function ru(e) {
+  const m = (e && e.message) || String(e);
+  if (/invalid login credentials/i.test(m)) return 'Неверная почта или пароль';
+  if (/token has expired|invalid/i.test(m) && /token|otp/i.test(m)) return 'Неверный или устаревший код';
+  if (/after \d+ seconds|only request this after/i.test(m)) return 'Новый код можно запросить через минуту';
+  if (/rate limit|too many/i.test(m)) return 'Слишком много попыток. Подождите немного и попробуйте снова.';
+  if (/email not confirmed/i.test(m)) return 'Почта не подтверждена — обратитесь к администратору';
+  if (/signups not allowed|user not found/i.test(m)) return 'Такого пользователя нет';
+  if (/failed to fetch|network/i.test(m)) return 'Нет связи с сервером. Проверьте интернет.';
+  return m;
+}
+function countdown(sec) {
+  clearInterval(timer);
+  const b = $('resend'); b.disabled = true; let left = sec;
+  const tick = () => {
+    if (left <= 0) { clearInterval(timer); b.disabled = false; b.textContent = 'Отправить код ещё раз'; return; }
+    b.textContent = `Отправить ещё раз через ${left} с`; left--;
+  };
+  tick(); timer = setInterval(tick, 1000);
+}
+function showStep2(email) {
+  $('sentTo').textContent = `Мы отправили код на почту ${email}. Введите его здесь.`;
+  $('step1').hidden = true; $('step2').hidden = false;
+  $('code').value = ''; $('err2').textContent = '';
+  $('code').focus();
+  countdown(60);
+}
+async function backToStep1(msg) {
+  pend.clear(); clearInterval(timer);
+  await sb.auth.signOut({ scope: 'local' });
+  $('step2').hidden = true; $('step1').hidden = false;
+  $('password').value = ''; $('err1').textContent = msg || '';
+  $('password').focus();
+}
+
+/* Шаг 1: почта + пароль → проверка пароля → письмо с кодом */
+$('step1').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('email').value.trim().toLowerCase(), password = $('password').value;
+  $('btn1').disabled = true; $('err1').textContent = '';
+  try {
+    let r = await sb.auth.signInWithPassword({ email, password });
+    if (r.error) throw r.error;
+    r = await sb.rpc('start_second_factor');           // база запоминает: пароль верный
+    if (r.error) throw r.error;
+    const nonce = r.data;
+    await sb.auth.signOut({ scope: 'local' });         // вход по одному паролю не даёт доступа
+    r = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    if (r.error) throw r.error;
+    pend.set({ email, nonce });
+    showStep2(email);
+  } catch (err) {
+    await sb.auth.signOut({ scope: 'local' });
+    $('err1').textContent = ru(err);
+  } finally { $('btn1').disabled = false; }
+});
+
+/* Шаг 2: код из письма → подтверждение входа в базе */
+$('step2').addEventListener('submit', async e => {
+  e.preventDefault();
+  const p = pend.get();
+  if (!p) return backToStep1('Начните вход заново');
+  $('btn2').disabled = true; $('err2').textContent = '';
+  try {
+    let r = await sb.auth.verifyOtp({ email: p.email, token: $('code').value.trim(), type: 'email' });
+    if (r.error) throw r.error;
+    r = await sb.rpc('confirm_second_factor', { p_nonce: p.nonce });
+    if (r.error) { await backToStep1(ru(r.error)); return; }
+    pend.clear();
+    location.href = 'app.html';
+  } catch (err) {
+    $('err2').textContent = ru(err); $('code').select();
+  } finally { $('btn2').disabled = false; }
+});
+$('code').addEventListener('input', () => {
+  $('code').value = $('code').value.replace(/\D/g, '');
+  if ($('code').value.length === 6) $('step2').requestSubmit();
+});
+$('resend').addEventListener('click', async () => {
+  const p = pend.get();
+  if (!p) return backToStep1('Начните вход заново');
+  $('resend').disabled = true;
+  const r = await sb.auth.signInWithOtp({ email: p.email, options: { shouldCreateUser: false } });
+  if (r.error) { $('err2').textContent = ru(r.error); $('resend').disabled = false; }
+  else { $('err2').textContent = ''; countdown(60); }
+});
+$('back').addEventListener('click', () => backToStep1(''));
+
+/* При открытии: уже вошёл — сразу к заказам; был на шаге 2 — продолжаем */
+(async () => {
+  if (!SUPABASE_READY) { $('notReady').hidden = false; $('btn1').disabled = true; return; }
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) {
+    const { data } = await sb.rpc('my_profile');
+    if (data && data.verified) { location.href = 'app.html'; return; }
+    await sb.auth.signOut({ scope: 'local' });
+  }
+  const p = pend.get();
+  if (p) { $('email').value = p.email; showStep2(p.email); }
+})();
+</script>
+</body>
+</html>
