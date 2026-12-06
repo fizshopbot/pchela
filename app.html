@@ -68,7 +68,20 @@
   .cal-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
 
   /* Панель инструментов — отдельной строкой под шапкой */
-  .toolbar-row { background: var(--card); padding: 14px 28px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; box-shadow: 0 1px 4px rgba(30,60,90,.06); }
+  .toolbar-row { background: var(--card); padding: 12px 28px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 4px rgba(30,60,90,.06); }
+  .tb-line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tb-line > button, .tb-line .user-box > button, .tb-line .user-box > a { padding: 7px 12px; font-size: 13.5px; }
+  .tb-sp { flex: 1; }
+  .shown { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .shown b { color: var(--text); }
+  .reset-f { padding: 5px 10px !important; font-size: 12.5px !important; }
+  #groupBtn.on { background: var(--blue-soft); color: var(--blue-dark); border-color: var(--blue); }
+  /* Группы по месяцам */
+  tr.grp td { background: var(--blue-line); padding: 7px 12px; cursor: pointer; user-select: none; border-bottom: 1px solid var(--border); }
+  tr.grp:hover td { background: var(--blue-soft); }
+  tr.grp .grp-arrow { display: inline-block; width: 18px; color: var(--blue-dark); }
+  tr.grp b { font-size: 14px; }
+  tr.grp .grp-meta { margin-left: 12px; font-size: 13px; color: var(--muted); }
   .toolbar-row input, .toolbar-row select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: var(--card); }
   .toolbar-row input { min-width: 190px; }
   button { padding: 8px 16px; border: 1px solid transparent; border-radius: 8px; background: var(--blue); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -92,7 +105,7 @@
   .hours { white-space: nowrap; color: #334155; }
 
   .expander { cursor: pointer; user-select: none; font-size: 32px; line-height: 1; color: var(--blue); margin-right: 10px; display: inline-block; width: 36px; vertical-align: middle; }
-  .order-name { font-weight: 600; white-space: nowrap; }
+  .order-name { font-weight: 600; }
   .cust { font-size: 13px; color: #334155; white-space: nowrap; }
 
   .date-cell { cursor: pointer; border-bottom: 1px dashed transparent; padding: 1px 2px; }
@@ -110,7 +123,7 @@
   .type-badge.detail { background: var(--blue-soft); color: var(--blue-dark); }
   .type-badge.assembly { background: #fef3c7; color: #92400e; }
 
-  .op-chain { display: flex; gap: 4px; flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+  .op-chain { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
   .op { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #475569; background: #f8fafc; border: 1px dashed #cbd5e1; cursor: pointer; flex-shrink: 0; }
   .op:hover { background: #eef2f7; }
   .op.done { background: var(--blue-soft); color: var(--blue-dark); border: 1px solid #bfdbfe; }
@@ -205,8 +218,10 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   tr.spec .mini-btn { font-size: calc(10.95px * var(--fit, 1)); }
 
   /* Название позиции — одной строкой, без выхода за край таблицы */
-  .spec-table td.spec-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .spec-table td.route-cell { white-space: nowrap; }
+  /* Наименование позиции — всегда целиком и в одну строку; ужимаются остальные колонки */
+  .spec-table td.spec-name { white-space: nowrap; }
+  .spec-table td.route-cell { min-width: 170px; }
+  .spec-table td.route-cell .part-cur { display: block; margin-top: 3px; }
   .spec-wrap { overflow-x: auto; }
   .spec-table th { text-align: center; }
   /* Одинаковые зазоры: PDF ↔ «Изм.» ↔ ✕ */
@@ -228,7 +243,7 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   .user-box .u-role { font-size: 13px; color: var(--muted); }
   .user-box a, .user-box button { padding: 7px 12px; font-size: 13px; border-radius: 8px; text-decoration: none; }
   .user-box a { background: var(--blue-soft); color: var(--blue-dark); font-weight: 600; }
-  .save-state { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .save-state { font-size: 13px; color: var(--muted); white-space: nowrap; }
   .save-state.ok { color: var(--green-dark); }
   .save-state.err { color: var(--danger); font-weight: 700; }
   .pw-err { color: var(--danger); font-size: 13px; min-height: 18px; }
@@ -273,7 +288,10 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
     .toolbar-row { padding: 10px 12px; gap: 8px; }
     .toolbar-row input, .toolbar-row select { flex: 1 1 150px; min-width: 0; }
     .toolbar-row button { padding: 7px 10px; font-size: 13px; }
-    .save-state { margin-left: 0; width: 100%; }
+    .tb-sp { display: none; }
+    .desk-only { display: none !important; } /* файлы и массовое удаление — только с компьютера */
+    .save-state { width: 100%; }
+    tr.grp .grp-meta { display: block; margin: 2px 0 0 18px; }
     .user-box { width: 100%; padding-left: 0; border-left: none; border-top: 1px solid var(--border); padding-top: 8px; }
     .user-box .u-who { width: 100%; }
     main { padding: 0 6px; margin: 10px auto; }
@@ -405,43 +423,53 @@ document.addEventListener('DOMContentLoaded', function () {
 </header>
 
 <div class="toolbar-row">
-  <input type="text" id="search" placeholder="Поиск по заказу, детали, заказчику…">
-  <select id="filterStatus">
-    <option value="">Все статусы</option>
-    <option>В работе</option><option>Ожидание</option><option>Остановлен</option>
-    <option>Готов к отгрузке</option><option>Отгружено</option><option>Оплачено</option>
-  </select>
-  <select id="filterCust">
-    <option value="">Все заказчики</option>
-  </select>
-  <select id="filterMonth">
-    <option value="">Все месяцы</option>
-    <option value="1">Январь</option><option value="2">Февраль</option><option value="3">Март</option>
-    <option value="4">Апрель</option><option value="5">Май</option><option value="6">Июнь</option>
-    <option value="7">Июль</option><option value="8">Август</option><option value="9">Сентябрь</option>
-    <option value="10">Октябрь</option><option value="11">Ноябрь</option><option value="12">Декабрь</option>
-  </select>
-  <button class="rw" onclick="openModal()">+ Добавить заказ</button>
-  <button class="secondary" onclick="toggleAll()">Развернуть все</button>
-  <button class="secondary rw" onclick="document.getElementById('importFile').click()">Импорт из Excel</button>
-  <button class="secondary rw" onclick="exportExcel()">Экспорт в Excel</button>
-  <button class="secondary rw" onclick="downloadTemplate()">Шаблон импорта</button>
-  <button class="secondary rw" onclick="backupJson()" title="Скачать файл со всеми данными (заказы, маршруты, статусы, нормочасы)">Сохранить данные</button>
-  <button class="secondary rw" onclick="document.getElementById('restoreFile').click()" title="Восстановить данные из сохранённого файла">Загрузить данные</button>
-  <button class="danger rw" onclick="deleteMonth()" title="Удалить все заказы месяца, показанного в календаре шапки">Удалить за месяц</button>
-  <button class="danger rw" onclick="deleteYear()" title="Удалить все заказы года, показанного в календаре шапки">Удалить за год</button>
-  <input type="file" id="importFile" accept=".xls,.xlsx,.csv" style="display:none" onchange="importExcel(this)">
-  <input type="file" id="pdfFile" accept=".pdf" style="display:none" onchange="attachPdf(this)">
-  <input type="file" id="restoreFile" accept=".json" style="display:none" onchange="restoreJson(this)">
-  <span class="save-state" id="saveState"></span>
-  <div class="user-box">
-    <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
-    <a href="analytics.html" class="rw">📊 Аналитика</a>
-    <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
-    <a href="users.html" id="usersBtn" hidden>Пользователи</a>
-    <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
-    <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
-    <button class="secondary" onclick="logout()">Выйти</button>
+  <div class="tb-line">
+    <input type="text" id="search" placeholder="Поиск по заказу, детали, заказчику…">
+    <select id="filterStatus">
+      <option value="">Все статусы</option>
+      <option>В работе</option><option>Ожидание</option><option>Остановлен</option>
+      <option>Готов к отгрузке</option><option>Отгружено</option><option>Оплачено</option>
+    </select>
+    <select id="filterCust">
+      <option value="">Все заказчики</option>
+    </select>
+    <select id="filterMonth">
+      <option value="">Все месяцы</option>
+      <option value="1">Январь</option><option value="2">Февраль</option><option value="3">Март</option>
+      <option value="4">Апрель</option><option value="5">Май</option><option value="6">Июнь</option>
+      <option value="7">Июль</option><option value="8">Август</option><option value="9">Сентябрь</option>
+      <option value="10">Октябрь</option><option value="11">Ноябрь</option><option value="12">Декабрь</option>
+    </select>
+    <span class="shown" id="shownInfo"></span>
+    <button class="secondary reset-f" id="resetFilters" onclick="resetFilters()" hidden>✕ Сбросить</button>
+    <span class="tb-sp"></span>
+    <div class="user-box">
+      <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
+      <a href="analytics.html" class="rw">📊 Аналитика</a>
+      <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
+      <a href="users.html" id="usersBtn" hidden>Пользователи</a>
+      <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
+      <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
+      <button class="secondary" onclick="logout()">Выйти</button>
+    </div>
+  </div>
+  <div class="tb-line">
+    <button class="rw" onclick="openModal()">+ Добавить заказ</button>
+    <button class="secondary" onclick="toggleAll()">Развернуть все</button>
+    <button class="secondary" id="groupBtn" onclick="toggleGrouping()" title="Группировать заказы по месяцам — как группировка строк в Excel">📅 По месяцам</button>
+    <button class="secondary" id="foldBtn" onclick="foldAllGroups()" hidden>Свернуть месяцы</button>
+    <button class="secondary rw desk-only" onclick="document.getElementById('importFile').click()">Импорт из Excel</button>
+    <button class="secondary rw desk-only" onclick="exportExcel()">Экспорт в Excel</button>
+    <button class="secondary rw desk-only" onclick="downloadTemplate()">Шаблон импорта</button>
+    <button class="secondary rw desk-only" onclick="backupJson()" title="Скачать файл со всеми данными (заказы, маршруты, статусы, нормочасы)">Сохранить данные</button>
+    <button class="secondary rw desk-only" onclick="document.getElementById('restoreFile').click()" title="Восстановить данные из сохранённого файла">Загрузить данные</button>
+    <button class="danger rw desk-only" onclick="deleteMonth()" title="Удалить все заказы месяца, показанного в календаре шапки">Удалить за месяц</button>
+    <button class="danger rw desk-only" onclick="deleteYear()" title="Удалить все заказы года, показанного в календаре шапки">Удалить за год</button>
+    <input type="file" id="importFile" accept=".xls,.xlsx,.csv" style="display:none" onchange="importExcel(this)">
+    <input type="file" id="pdfFile" accept=".pdf" style="display:none" onchange="attachPdf(this)">
+    <input type="file" id="restoreFile" accept=".json" style="display:none" onchange="restoreJson(this)">
+    <span class="tb-sp"></span>
+    <span class="save-state" id="saveState"></span>
   </div>
 </div>
 
@@ -832,6 +860,72 @@ async function refreshFromServer() {
   if (!RO && !diffForServer().empty) return;
   try { await load(); render(); } catch (e) {}
 }
+/* ---------- Мгновенная синхронизация между пользователями ---------- */
+/* Любое изменение заказа (статус, операции, PDF…) прилетает остальным за секунду.
+   Если человек как раз правит этот заказ — изменение подождёт, пока он закончит. */
+let rtChannel = null, rtNeedRender = false;
+const remoteQueue = new Map();
+function startRealtime() {
+  if (RO || rtChannel || !sb.channel) return;
+  rtChannel = sb.channel('pchela-orders')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, ev => {
+      const id = ev.eventType === 'DELETE' ? (ev.old && ev.old.id) : (ev.new && ev.new.id);
+      if (id == null) return;
+      if (ev.eventType !== 'DELETE' && ev.new.updated_by && ME && ev.new.updated_by === ME.id) return; // своё же сохранение
+      remoteQueue.set(id, ev);
+      applyRemoteQueue();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, ev => {
+      if (!ev.new || ev.new.key !== 'rates') return;
+      if (syncedRates !== JSON.stringify(rates)) return; // у нас несохранённые нормочасы
+      rates = ev.new.value || {};
+      syncedRates = JSON.stringify(rates);
+      scheduleRender();
+    })
+    .subscribe();
+}
+function isEditingOrder(id) {
+  if (editId === id && document.getElementById('modalBg').classList.contains('open')) return true;
+  if (partTarget && partTarget.orderId === id && document.getElementById('partModalBg').classList.contains('open')) return true;
+  const a = document.activeElement;
+  return !!(a && a.dataset && +a.dataset.id === id && (a.isContentEditable || a.tagName === 'INPUT'));
+}
+function applyRemoteQueue() {
+  let changed = false;
+  for (const [id, ev] of [...remoteQueue]) {
+    const local = orders.find(o => o.id === id);
+    if (local && synced.get(id) !== orderKey(local)) { remoteQueue.delete(id); continue; } // своё несохранённое главнее
+    if (isEditingOrder(id)) continue; // человек правит этот заказ — подождём
+    remoteQueue.delete(id);
+    if (ev.eventType === 'DELETE') {
+      if (local) { orders = orders.filter(o => o.id !== id); changed = true; }
+      synced.delete(id);
+    } else {
+      const d = ev.new.data;
+      if (!d) continue;
+      const key = orderKey(d);
+      if (local && synced.get(id) === key) continue;
+      if (local) { d._open = local._open; orders[orders.indexOf(local)] = d; } else orders.push(d);
+      synced.set(id, key);
+      changed = true;
+    }
+  }
+  if (changed) scheduleRender();
+}
+function scheduleRender() {
+  const a = document.activeElement;
+  if (a && (a.isContentEditable || (a.closest && a.closest('#ordersBody') && ['INPUT', 'SELECT'].includes(a.tagName)))) {
+    rtNeedRender = true; return; // не сбиваем курсор тому, кто печатает
+  }
+  clearTimeout(scheduleRender.t);
+  scheduleRender.t = setTimeout(render, 120);
+}
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (remoteQueue.size) applyRemoteQueue();
+  if (rtNeedRender) { rtNeedRender = false; scheduleRender(); }
+}, 250));
+setInterval(() => { if (remoteQueue.size) applyRemoteQueue(); }, 3000);
+
 function applyRole() {
   document.body.classList.toggle('ro', RO);
   document.body.classList.toggle('no-sum', RO && !ME.showSum);
@@ -1105,7 +1199,7 @@ function render() {
     + custs.map(c => `<option ${c === curCust ? 'selected' : ''}>${esc(c)}</option>`).join('');
   document.getElementById('custList').innerHTML = custs.map(c => `<option>${esc(c)}</option>`).join('');
 
-  document.getElementById('ordersBody').innerHTML = rows.map((o, idx) => {
+  const rowHtml = (o, idx) => {
     const late = !CLOSED.includes(o.status) && o.due && localDate(o.due) < new Date(todayStr);
     const dl = daysLeft(o.due);
     const dlHtml = dl === null ? '' :
@@ -1179,7 +1273,35 @@ function render() {
       </table></div>
       <div class="hint rw">Маршрут операций задаётся каждой детали отдельно (кнопка «Изм.» у позиции). У сборок маршрута нет — завершение отмечается кнопкой «собрать». Ставка нормочаса берётся по году даты чертежей.</div>
     </td></tr>` : '');
-  }).join('');
+  };
+
+  // Сколько показано — чтобы было видно, что фильтр сработал
+  const filtersActive = !!(q || fs || fc || fm || yearFilter);
+  document.getElementById('shownInfo').innerHTML = filtersActive
+    ? `Показано <b>${rows.length}</b> из ${orders.length}` : `Всего: <b>${orders.length}</b>`;
+  document.getElementById('resetFilters').hidden = !filtersActive;
+
+  if (!GROUP) {
+    document.getElementById('ordersBody').innerHTML = rows.map((o, idx) => rowHtml(o, idx)).join('');
+  } else {
+    // Как группировка строк в Excel: заголовок месяца → его заказы, клик сворачивает/разворачивает
+    const byYm = new Map();
+    rows.forEach(o => { const k = (o.drawDate || '').slice(0, 7) || 'none'; if (!byYm.has(k)) byYm.set(k, []); byYm.get(k).push(o); });
+    let keys = [...byYm.keys()].sort().reverse(); // свежие месяцы сверху
+    keys = keys.filter(k => k !== 'none').concat(byYm.has('none') ? ['none'] : []);
+    const latest = [...byYm.keys()].filter(k => k !== 'none').sort().pop();
+    let n = 0;
+    document.getElementById('ordersBody').innerHTML = keys.map(k => {
+      const list = byYm.get(k);
+      const open = filtersActive || groupOpen(k, latest);
+      const label = k === 'none' ? 'Без даты' : `${MONTHS_FULL[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
+      const sum = list.reduce((a, o) => a + orderSum(o), 0), hrs = list.reduce((a, o) => a + orderTime(o), 0);
+      const head = `<tr class="grp" onclick="toggleGroup('${k}')"><td colspan="12"><span class="grp-arrow">${open ? '▾' : '▸'}</span>`
+        + `<b>${label}</b><span class="grp-meta">${list.length} ${plural(list.length, 'заказ', 'заказа', 'заказов')}`
+        + `<span class="c-sum"> · ${fmtMoney(sum)} ₽</span><span class="c-int"> · ${fmtHours(hrs)} ч</span></span></td></tr>`;
+      return head + (open ? list.map(o => rowHtml(o, n++)).join('') : (n += list.length, ''));
+    }).join('');
+  }
 
   const cnt = s => orders.filter(o => o.status === s).length;
   document.getElementById('stTotal').textContent = orders.length;
@@ -1192,9 +1314,52 @@ function render() {
     !CLOSED.includes(o.status) && o.due && localDate(o.due) < new Date(todayStr)).length;
 
   if (!RO) { bindInlineEdit(); bindDateCells(); }
+  document.getElementById('groupBtn').classList.toggle('on', GROUP);
+  document.getElementById('foldBtn').hidden = !GROUP;
+  if (GROUP) {
+    const ks = [...new Set(orders.map(o => (o.drawDate || '').slice(0, 7) || 'none'))];
+    const lt = ks.filter(k => k !== 'none').sort().pop();
+    document.getElementById('foldBtn').textContent = ks.some(k => groupOpen(k, lt)) ? 'Свернуть месяцы' : 'Развернуть месяцы';
+  }
   fitSpecRows();
   renderCalendar();
   renderRates();
+}
+
+/* ---------- Группировка по месяцам ---------- */
+const MONTHS_FULL = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+let GROUP = true, groupState = {};
+try {
+  GROUP = localStorage.getItem('pchela_group') !== 'off';
+  groupState = JSON.parse(localStorage.getItem('pchela_groups') || '{}');
+} catch (e) {}
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
+}
+function groupOpen(k, latest) { return k in groupState ? groupState[k] : k === latest; }
+function saveGroups() { try { localStorage.setItem('pchela_groups', JSON.stringify(groupState)); } catch (e) {} }
+function toggleGroup(k) {
+  const latest = orders.map(o => (o.drawDate || '').slice(0, 7)).filter(Boolean).sort().pop();
+  groupState[k] = !groupOpen(k, latest);
+  saveGroups(); render();
+}
+function foldAllGroups() {
+  const keys = [...new Set(orders.map(o => (o.drawDate || '').slice(0, 7) || 'none'))];
+  const latest = keys.filter(k => k !== 'none').sort().pop();
+  const anyOpen = keys.some(k => groupOpen(k, latest));
+  keys.forEach(k => { groupState[k] = !anyOpen; });
+  saveGroups(); render();
+}
+function toggleGrouping() {
+  GROUP = !GROUP;
+  try { localStorage.setItem('pchela_group', GROUP ? 'on' : 'off'); } catch (e) {}
+  render();
+}
+function resetFilters() {
+  ['search', 'filterStatus', 'filterCust', 'filterMonth'].forEach(id => { document.getElementById(id).value = ''; });
+  yearFilter = null;
+  render();
 }
 
 /* ---------- Автоужатие шрифта деталей ---------- */
@@ -1205,6 +1370,12 @@ function fitSpecRows() {
   document.querySelectorAll('.spec-table').forEach(tbl => {
     const wrap = tbl.closest('.spec-wrap');
     if (!wrap) return;
+    // Таблица деталей не шире видимой части списка заказов — иначе вся строка «уезжает» вправо
+    const card = wrap.closest('.card');
+    if (card) {
+      wrap.style.width = '0px';
+      wrap.style.width = Math.max(260, card.clientWidth - 32) + 'px';
+    }
     const rows = [...tbl.rows].filter(tr => tr.querySelector('.spec-name'));
     if (!rows.length) return;
     tbl.style.removeProperty('--fit');
@@ -1676,8 +1847,16 @@ function specHtml(o) {
       th { background: #e2ecf5; }
       .routes { margin-top: 18px; font-size: 13px; color: #334155; }
       .routes div { margin-bottom: 3px; }
+      .pdf-ico { width: 22px; height: 22px; vertical-align: -4px; margin-right: 6px; }
       @page { margin: 15mm; size: landscape; }
+      .bar { position: sticky; top: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+             background: #f2f7fb; border: 1px solid #d5e1ec; border-radius: 10px; padding: 10px 14px; margin: -12px 0 20px; }
+      .bar button { padding: 8px 16px; border: none; border-radius: 8px; background: #1d4ed8; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+      .bar span { font-size: 12px; color: #64748b; }
+      @media print { .bar { display: none; } body { margin: 0; } }
     </style></head><body>
+    <div class="bar"><button onclick="print()">🖨 Печать</button><button onclick="print()">⬇ Сохранить как PDF</button>
+      <span>Для файла: в окне печати выберите «Сохранить как PDF».</span></div>
     <h1>${pdfIcon('big')} Спецификация заказа «${esc(o.part)}»</h1>
     <div class="meta">Заказчик: ${esc(o.customer || '—')} · Дата чертежей: ${fmtDate(o.drawDate)} · Срок: ${fmtDate(o.due)} · Статус: ${esc(o.status)} · Прогресс: ${orderPercent(o)}%${RO && !ME.showSum ? '' : ` · Сумма: ${fmtMoney(orderSum(o))} ₽`}${RO ? '' : ` · Время: ${fmtHours(orderTime(o))} ч`}</div>
     <table>
@@ -1691,13 +1870,13 @@ function specHtml(o) {
     </div>
     </body></html>`;
 }
+/* Спецификация открывается в новой вкладке как документ (как чертёж детали) — без автоматической печати */
 function printSpec(o) {
   const w = window.open('', '_blank');
-  if (!w) { alert('Разрешите всплывающие окна, чтобы сформировать PDF'); return; }
+  if (!w) { alert('Разрешите всплывающие окна, чтобы открыть спецификацию'); return; }
   w.document.write(specHtml(o));
   w.document.close();
   w.focus();
-  setTimeout(() => w.print(), 300);
 }
 function exportSpecPdf(orderId) {
   const o = orders.find(x => x.id === orderId);
@@ -2127,7 +2306,8 @@ document.getElementById('tgModalBg').addEventListener('click', e => { if (e.targ
 window.addEventListener('resize', fitSpecRows);
 window.addEventListener('focus', refreshFromServer);
 setInterval(refreshFromServer, 60000);
-load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswordModal(true); })
+setInterval(() => { if (RO) refreshFromServer(); }, 30000);
+load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswordModal(true); startRealtime(); })
   .catch(e => {
     document.getElementById('ordersBody').innerHTML =
       `<tr><td colspan="12" class="load-err">Не удалось загрузить заказы: ${esc(errText(e))}</td></tr>`;
