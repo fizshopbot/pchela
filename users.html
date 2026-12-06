@@ -162,7 +162,7 @@ document.addEventListener('DOMContentLoaded', function () {
 const ROLE = { admin: 'Администратор', worker: 'Рабочий', customer: 'Заказчик' };
 const EV = { login_ok: 'Вход', password_changed: 'Смена пароля', password_reset: 'Выдан новый пароль',
   user_created: 'Пользователь создан', user_updated: 'Пользователь изменён', user_deleted: 'Пользователь удалён',
-  order_deleted: 'Удалён заказ' };
+  order_deleted: 'Удалён заказ', document_added: 'Загружен документ', document_deleted: 'Удалён документ' };
 let users = [], editing = null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

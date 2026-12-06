@@ -95,6 +95,12 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th { text-align: left; padding: 12px 10px; background: var(--blue-soft); color: var(--blue-dark); font-size: 12px; text-transform: uppercase; white-space: nowrap; }
   th.sortable { cursor: pointer; user-select: none; }
+  /* Шапка таблицы заказов остаётся на месте при прокрутке вниз.
+     Если таблица помещается по ширине — прилипает к верху окна;
+     если нет (телефон) — у таблицы своя прокрутка, и шапка прилипает внутри неё. */
+  #ordersTable > thead th { position: sticky; top: 0; z-index: 5; box-shadow: inset 0 -1px 0 var(--border); }
+  .orders-card { overflow: auto; max-height: calc(100vh - 12px); }
+  .orders-card.fits { overflow: visible; max-height: none; }
   th.sortable:hover { background: #cfe3fb; }
   th .arrow { font-size: 11px; }
   th.num-col, td.num-col { width: 40px; text-align: center; color: var(--muted); font-weight: 600; }
@@ -106,6 +112,7 @@
 
   .expander { cursor: pointer; user-select: none; font-size: 32px; line-height: 1; color: var(--blue); margin-right: 10px; display: inline-block; width: 36px; vertical-align: middle; }
   .order-name { font-weight: 600; }
+  #ordersTable > tbody > tr.main > td:nth-child(4) { min-width: 230px; }
   .cust { font-size: 13px; color: #334155; white-space: nowrap; }
 
   .date-cell { cursor: pointer; border-bottom: 1px dashed transparent; padding: 1px 2px; }
@@ -446,6 +453,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <div class="user-box">
       <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
       <a href="analytics.html" class="rw">📊 Аналитика</a>
+      <a href="documents.html" class="rw">📁 Документы</a>
       <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
       <a href="users.html" id="usersBtn" hidden>Пользователи</a>
       <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
@@ -474,8 +482,8 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 
 <main>
-  <section class="card">
-    <table>
+  <section class="card orders-card">
+    <table id="ordersTable">
       <thead>
         <tr>
           <th class="num-col">№</th>
@@ -1314,6 +1322,7 @@ function render() {
     !CLOSED.includes(o.status) && o.due && localDate(o.due) < new Date(todayStr)).length;
 
   if (!RO) { bindInlineEdit(); bindDateCells(); }
+  updateTableFit();
   document.getElementById('groupBtn').classList.toggle('on', GROUP);
   document.getElementById('foldBtn').hidden = !GROUP;
   if (GROUP) {
@@ -1360,6 +1369,14 @@ function resetFilters() {
   ['search', 'filterStatus', 'filterCust', 'filterMonth'].forEach(id => { document.getElementById(id).value = ''; });
   yearFilter = null;
   render();
+}
+
+/* Помещается ли таблица заказов по ширине (от этого зависит, к чему прилипает её шапка) */
+function updateTableFit() {
+  const card = document.querySelector('.orders-card'), t = document.getElementById('ordersTable');
+  if (!card || !t) return;
+  card.classList.add('fits');
+  card.classList.toggle('fits', t.scrollWidth <= card.clientWidth + 1);
 }
 
 /* ---------- Автоужатие шрифта деталей ---------- */
@@ -2303,7 +2320,7 @@ document.getElementById('modalBg').addEventListener('click', e => { if (e.target
 document.getElementById('partModalBg').addEventListener('click', e => { if (e.target.id === 'partModalBg') closePartModal(); });
 document.getElementById('histModalBg').addEventListener('click', e => { if (e.target.id === 'histModalBg') closeHistory(); });
 document.getElementById('tgModalBg').addEventListener('click', e => { if (e.target.id === 'tgModalBg') closeTelegram(); });
-window.addEventListener('resize', fitSpecRows);
+window.addEventListener('resize', () => { fitSpecRows(); updateTableFit(); });
 window.addEventListener('focus', refreshFromServer);
 setInterval(refreshFromServer, 60000);
 setInterval(() => { if (RO) refreshFromServer(); }, 30000);

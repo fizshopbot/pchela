@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Документы — Пчела</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  :root { --bg: #f2f7fb; --card: #fff; --text: #1e293b; --muted: #5b6b80; --blue: #3b82f6; --blue-dark: #1d4ed8;
+          --blue-soft: #dbeafe; --line: #e2ecf5; --border: #d5e1ec; --danger: #dc2626; --green: #15803d; }
+  html[data-theme="dark"] { color-scheme: dark; --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #9aa6b5;
+          --blue: #3b82f6; --blue-dark: #6ea8fe; --blue-soft: #1c3557; --line: #232c3a; --border: #2b3442; --danger: #f87171; --green: #4ade80; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { background: var(--bg); color: var(--text); }
+  header { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 24px; color: var(--blue-dark); }
+  header a { color: var(--blue-dark); font-weight: 600; text-decoration: none; font-size: 14px; }
+  header .sp { flex: 1; }
+  main { max-width: 1100px; margin: 22px auto; padding: 0 20px; }
+  button { padding: 8px 14px; border: 1px solid transparent; border-radius: 8px; background: #2563eb; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+  button.secondary { background: var(--card); color: var(--text); border-color: var(--border); }
+  button.danger { background: var(--card); color: var(--danger); border-color: var(--border); }
+  button:disabled { opacity: .6; cursor: wait; }
+  input[type=text] { padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: var(--card); color: var(--text); min-width: 0; }
+  .info { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; font-size: 13.5px; color: var(--muted); margin-bottom: 14px; line-height: 1.5; }
+  .info b { color: var(--text); }
+  .drop { border: 2px dashed var(--border); border-radius: 12px; padding: 22px; text-align: center; color: var(--muted); font-size: 14px; margin-bottom: 14px; background: var(--card); transition: .15s; }
+  .drop.over { border-color: var(--blue); background: var(--blue-soft); color: var(--text); }
+  .drop button { margin-top: 10px; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bar input { flex: 1 1 240px; }
+  .bar .count { font-size: 13px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; padding: 10px; background: var(--blue-soft); color: var(--blue-dark); font-size: 12px; text-transform: uppercase; white-space: nowrap; }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td.name { font-weight: 600; word-break: break-word; }
+  td.name .ico { margin-right: 6px; }
+  td.muted, .muted { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  td .acts { display: flex; gap: 6px; justify-content: flex-end; }
+  td .acts button { padding: 5px 10px; font-size: 12.5px; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); }
+  .up-list { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .up-list .err { color: var(--danger); }
+  @media (max-width: 700px) {
+    header { padding: 12px 14px; }
+    main { padding: 0 8px; margin: 12px auto; }
+    th.c-size, td.c-size, th.c-who, td.c-who { display: none; }
+    td .acts { flex-wrap: wrap; }
+  }
+  [hidden] { display: none !important; }
+</style>
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('pchela_theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+})();
+function toggleTheme() {
+  var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('pchela_theme', t); } catch (e) {}
+  document.getElementById('themeBtn').textContent = t === 'dark' ? '☀️' : '🌙';
+}
+</script>
+</head>
+<body>
+<header>
+  <h1>📁 Документы</h1>
+  <a href="app.html">← к заказам</a>
+  <span class="sp"></span>
+  <button class="secondary" id="themeBtn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
+</header>
+<main>
+  <div class="info">
+    🔒 <b>Закрытые файлы.</b> Видят только администратор и рабочие — заказчикам эта страница и файлы недоступны.
+    Один файл — до 50 МБ. <span id="usage"></span>
+  </div>
+
+  <div class="drop" id="drop">
+    Перетащите файлы сюда<br>
+    <button onclick="document.getElementById('files').click()">+ Загрузить файлы</button>
+    <input type="file" id="files" multiple hidden>
+    <div class="up-list" id="upList"></div>
+  </div>
+
+  <div class="bar">
+    <input type="text" id="q" placeholder="Поиск по названию или по тому, кто загрузил…">
+    <span class="count" id="count"></span>
+  </div>
+  <section class="card">
+    <table>
+      <thead><tr><th>Файл</th><th class="c-size">Размер</th><th class="c-who">Загрузил</th><th>Дата</th><th></th></tr></thead>
+      <tbody id="list"><tr><td colspan="5" class="empty">Загрузка…</td></tr></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const BUCKET = 'documents';
+const MAX = 50 * 1024 * 1024;
+let docs = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const fmtSize = b => b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' МБ' : Math.max(1, Math.round(b / 1024)) + ' КБ';
+const fmtTs = t => new Date(t).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+const errText = e => (e && (e.message || e.error_description)) || String(e);
+function icon(name) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  if (ext === 'pdf') return '📕';
+  if (['doc', 'docx', 'odt', 'rtf', 'txt'].includes(ext)) return '📄';
+  if (['xls', 'xlsx', 'ods', 'csv'].includes(ext)) return '📊';
+  if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp'].includes(ext)) return '🖼️';
+  if (['dwg', 'dxf', 'step', 'stp', 'igs', 'iges', 'stl', 'm3d', 'cdw', 'a3d', 'frw'].includes(ext)) return '📐';
+  if (['zip', 'rar', '7z'].includes(ext)) return '🗜️';
+  return '📎';
+}
+
+async function guard() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { location.href = 'index.html'; return false; }
+  const { data: me } = await sb.rpc('my_profile');
+  if (!me || !me.verified) { location.href = 'index.html'; return false; }
+  if (!['admin', 'worker'].includes(me.role)) { location.href = 'app.html'; return false; }
+  return true;
+}
+async function load() {
+  const { data, error } = await sb.from('documents').select('*').order('created_at', { ascending: false });
+  if (error) throw error;
+  docs = data || [];
+  render();
+}
+function render() {
+  const q = $('q').value.trim().toLowerCase();
+  const list = docs.filter(d => !q || d.name.toLowerCase().includes(q) || (d.who || '').toLowerCase().includes(q));
+  const total = docs.reduce((a, d) => a + (+d.size || 0), 0);
+  $('usage').textContent = docs.length ? `Сейчас: ${docs.length} файл(ов), ${fmtSize(total)}.` : '';
+  $('count').textContent = q ? `Найдено: ${list.length} из ${docs.length}` : '';
+  $('list').innerHTML = list.length ? list.map(d => `<tr>
+      <td class="name"><span class="ico">${icon(d.name)}</span>${esc(d.name)}</td>
+      <td class="muted c-size">${fmtSize(+d.size || 0)}</td>
+      <td class="muted c-who">${esc(d.who || '—')}</td>
+      <td class="muted">${fmtTs(d.created_at)}</td>
+      <td><div class="acts">
+        <button class="secondary" onclick="openDoc(${d.id}, false)">Открыть</button>
+        <button class="secondary" onclick="openDoc(${d.id}, true)">Скачать</button>
+        <button class="danger" onclick="delDoc(${d.id})" title="Удалить">✕</button>
+      </div></td></tr>`).join('')
+    : `<tr><td colspan="5" class="empty">${docs.length ? 'Ничего не найдено' : 'Пока нет ни одного документа'}</td></tr>`;
+}
+/* Имя в хранилище — латиницей (русские буквы оно не принимает), настоящее имя — в списке */
+function storagePath(name) {
+  const m = /\.([A-Za-z0-9]{1,8})$/.exec(name);
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${m ? '.' + m[1].toLowerCase() : ''}`;
+}
+async function upload(files) {
+  const box = $('upList');
+  for (const f of files) {
+    const line = document.createElement('div');
+    box.prepend(line);
+    if (f.size > MAX) { line.innerHTML = `<span class="err">✕ ${esc(f.name)} — больше 50 МБ</span>`; continue; }
+    line.textContent = `⏳ ${f.name}…`;
+    const path = storagePath(f.name);
+    const up = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type || 'application/octet-stream' });
+    if (up.error) { line.innerHTML = `<span class="err">✕ ${esc(f.name)}: ${esc(errText(up.error))}</span>`; continue; }
+    const ins = await sb.from('documents').insert({ path, name: f.name, size: f.size, mime: f.type || '' });
+    if (ins.error) {
+      await sb.storage.from(BUCKET).remove([path]);
+      line.innerHTML = `<span class="err">✕ ${esc(f.name)}: ${esc(errText(ins.error))}</span>`; continue;
+    }
+    line.textContent = `✓ ${f.name}`;
+  }
+  await load();
+}
+async function openDoc(id, download) {
+  const d = docs.find(x => x.id === id);
+  if (!d) return;
+  // окно открываем сразу (иначе браузер его заблокирует), ссылку подставляем потом
+  const w = download ? null : window.open('', '_blank');
+  if (w) w.document.write('<p style="font-family:sans-serif;padding:20px">Открываю файл…</p>');
+  const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(d.path, 600, download ? { download: d.name } : undefined);
+  if (error) { if (w) w.close(); alert('Не удалось открыть: ' + errText(error)); return; }
+  if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
+}
+async function delDoc(id) {
+  const d = docs.find(x => x.id === id);
+  if (!d || !confirm(`Удалить «${d.name}»? Вернуть его будет нельзя.`)) return;
+  const rm = await sb.storage.from(BUCKET).remove([d.path]);
+  if (rm.error) { alert('Не удалось удалить файл: ' + errText(rm.error)); return; }
+  const r = await sb.from('documents').delete().eq('id', id);
+  if (r.error) { alert('Не удалось удалить из списка: ' + errText(r.error)); return; }
+  await load();
+}
+
+$('files').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) upload(f); });
+$('q').addEventListener('input', render);
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { const f = [...e.dataTransfer.files]; if (f.length) upload(f); });
+document.addEventListener('DOMContentLoaded', () => {
+  $('themeBtn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙';
+});
+guard().then(ok => ok && load()).catch(e => { $('list').innerHTML = `<tr><td colspan="5" class="empty">Не удалось загрузить: ${esc(errText(e))}</td></tr>`; });
+</script>
+</body>
+</html>
