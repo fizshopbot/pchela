@@ -231,6 +231,13 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   .pw-err { color: var(--danger); font-size: 13px; min-height: 18px; }
   .load-err { padding: 30px; text-align: center; color: var(--danger); }
   select:disabled { opacity: 1; cursor: default; }
+  /* Telegram */
+  .tg-body { font-size: 14px; line-height: 1.55; }
+  .tg-body p { margin-bottom: 10px; }
+  .tg-body .tg-open { display: inline-block; background: #229ed9; color: #fff; padding: 10px 18px; border-radius: 9px; font-weight: 700; text-decoration: none; margin: 4px 0 10px; }
+  .tg-body .tg-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .tg-body label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .tg-body .muted { color: var(--muted); font-size: 13px; }
   /* История заказа */
   .hist-list { max-height: 60vh; overflow-y: auto; margin-bottom: 4px; }
   .hist-item { border-left: 3px solid var(--blue); padding: 6px 0 6px 12px; margin-bottom: 12px; }
@@ -395,6 +402,7 @@ document.addEventListener('DOMContentLoaded', function () {
   <div class="user-box">
     <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
     <a href="analytics.html" class="rw">📊 Аналитика</a>
+    <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
     <a href="users.html" id="usersBtn" hidden>Пользователи</a>
     <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
     <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
@@ -512,6 +520,16 @@ document.addEventListener('DOMContentLoaded', function () {
     <h2 id="histTitle">История</h2>
     <div class="hist-list" id="histBody"></div>
     <div class="btns"><button onclick="closeHistory()">Закрыть</button></div>
+  </div>
+</div>
+
+<!-- Telegram -->
+<div class="modal-bg" id="tgModalBg">
+  <div class="modal" style="width:min(460px,94vw)">
+    <h2>🔔 Уведомления в Telegram</h2>
+    <div id="tgBody" class="tg-body">Загрузка…</div>
+    <div class="pw-err" id="tgErr"></div>
+    <div class="btns"><button class="secondary" onclick="closeTelegram()">Закрыть</button></div>
   </div>
 </div>
 
@@ -1501,6 +1519,76 @@ async function migratePdfs() {
   } finally { migratingPdfs = false; }
 }
 
+/* ---------- Telegram ---------- */
+let tgPoll = null;
+async function fnCall(name, body) {
+  const { data, error } = await sb.functions.invoke(name, { body });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
+    if (/failed to send|fetch/i.test(msg)) msg = `Функция ${name} не отвечает — проверьте, что она создана в Supabase`;
+    throw new Error(msg);
+  }
+  return data;
+}
+function openTelegram() {
+  document.getElementById('tgErr').textContent = '';
+  document.getElementById('tgModalBg').classList.add('open');
+  tgRender();
+}
+function closeTelegram() {
+  clearInterval(tgPoll); tgPoll = null;
+  document.getElementById('tgModalBg').classList.remove('open');
+}
+async function tgRender() {
+  const box = document.getElementById('tgBody'), err = document.getElementById('tgErr');
+  const { data: p, error } = await sb.rpc('my_profile');
+  if (error || !p) { box.textContent = 'Не удалось загрузить: ' + errText(error); return; }
+  if (p.telegram) {
+    clearInterval(tgPoll); tgPoll = null;
+    box.innerHTML = `<p>✅ Подключено: <b>${esc(p.telegramName || 'ваш Telegram')}</b></p>
+      <p class="muted">Приходят: смена статуса заказов (📦 — готов к отгрузке) и каждое утро в 8:00 — сроки.
+      В боте есть команда /sroki — сроки прямо сейчас.</p>
+      <label><input type="checkbox" id="tgNotify" ${p.tgNotify ? 'checked' : ''}> Присылать уведомления</label>
+      <div class="tg-row"><button class="secondary" id="tgTest">Прислать проверку</button>
+      <button class="danger" id="tgOff">Отключить Telegram</button></div>`;
+    document.getElementById('tgNotify').onchange = async e => {
+      const r = await sb.rpc('tg_set_notify', { p_on: e.target.checked });
+      if (r.error) err.textContent = errText(r.error);
+    };
+    document.getElementById('tgTest').onclick = async () => {
+      err.textContent = '';
+      try { await fnCall('telegram-bot', { action: 'test' }); err.textContent = ''; alert('Отправлено — проверьте Telegram'); }
+      catch (e) { err.textContent = e.message; }
+    };
+    document.getElementById('tgOff').onclick = async () => {
+      if (!confirm('Отключить уведомления в Telegram?')) return;
+      const r = await sb.rpc('tg_unlink'); if (r.error) err.textContent = errText(r.error); else tgRender();
+    };
+    return;
+  }
+  if (!p.botReady) {
+    box.innerHTML = '<p>Бот ещё не настроен.</p><p class="muted">'
+      + (ME.role === 'admin' ? 'Откройте страницу «Пользователи» → «Настроить бота».' : 'Попросите администратора настроить бота.') + '</p>';
+    return;
+  }
+  const r = await sb.rpc('create_tg_link');
+  if (r.error) { box.textContent = errText(r.error); return; }
+  box.innerHTML = `<p>1. Нажмите кнопку — откроется бот <b>@${esc(r.data.bot)}</b>.</p>
+    <a class="tg-open" href="${esc(r.data.url)}" target="_blank" rel="noopener" id="tgOpen">Открыть бота в Telegram</a>
+    <p>2. В Telegram нажмите <b>«Запустить»</b> (Start).</p>
+    <p class="muted">Ссылка одноразовая и действует 15 минут. Это окно само увидит, что всё подключилось.</p>`;
+  document.getElementById('tgOpen').onclick = () => {
+    clearInterval(tgPoll);
+    let n = 0;
+    tgPoll = setInterval(async () => {
+      if (++n > 100) { clearInterval(tgPoll); return; }
+      const { data } = await sb.rpc('my_profile');
+      if (data && data.telegram) tgRender();
+    }, 3000);
+  };
+}
+
 /* ---------- История изменений заказа ---------- */
 async function showHistory(orderId) {
   if (RO) return;
@@ -1998,6 +2086,7 @@ document.getElementById('filterMonth').addEventListener('change', render);
 document.getElementById('modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg') closeModal(); });
 document.getElementById('partModalBg').addEventListener('click', e => { if (e.target.id === 'partModalBg') closePartModal(); });
 document.getElementById('histModalBg').addEventListener('click', e => { if (e.target.id === 'histModalBg') closeHistory(); });
+document.getElementById('tgModalBg').addEventListener('click', e => { if (e.target.id === 'tgModalBg') closeTelegram(); });
 window.addEventListener('resize', fitSpecRows);
 window.addEventListener('focus', refreshFromServer);
 setInterval(refreshFromServer, 60000);

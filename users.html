@@ -18,6 +18,7 @@
   .card h2 { font-size: 16px; padding: 16px 16px 0; }
   .status { padding: 12px 16px; font-size: 14px; display: flex; gap: 18px; flex-wrap: wrap; }
   .status b.ok { color: var(--green); } .status b.no { color: var(--danger); }
+  .status { align-items: center; } .status button { padding: 5px 12px; font-size: 13px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th { text-align: left; padding: 11px 10px; background: var(--blue-soft); color: var(--blue-dark); font-size: 12px; text-transform: uppercase; white-space: nowrap; }
   td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -98,8 +99,8 @@ document.addEventListener('DOMContentLoaded', function () {
   </section>
   <section class="card">
     <table>
-      <thead><tr><th>Почта (логин)</th><th>Имя</th><th>Роль</th><th>Видит заказы</th><th>Последний вход</th><th></th></tr></thead>
-      <tbody id="list"><tr><td colspan="6" class="muted">Загрузка…</td></tr></tbody>
+      <thead><tr><th>Почта (логин)</th><th>Имя</th><th>Роль</th><th>Видит заказы</th><th>Telegram</th><th>Последний вход</th><th></th></tr></thead>
+      <tbody id="list"><tr><td colspan="7" class="muted">Загрузка…</td></tr></tbody>
     </table>
   </section>
   <section class="card">
@@ -175,6 +176,25 @@ async function adminCall(body) {
   }
   return data;
 }
+async function fnCall(name, body) {
+  const { data, error } = await sb.functions.invoke(name, { body });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
+    if (/failed to send|fetch/i.test(msg)) msg = `Функция ${name} не отвечает — проверьте, что она создана в Supabase (см. инструкцию)`;
+    throw new Error(msg);
+  }
+  return data;
+}
+async function setupBot() {
+  const b = $('botSetup'); b.disabled = true; b.textContent = 'Настраиваю…';
+  try {
+    const site = location.origin + location.pathname.replace(/users\.html$/, '');
+    const j = await fnCall('telegram-bot', { action: 'setup', site_url: site });
+    alert(`Готово! Бот @${j.bot} подключён.\nТеперь каждый сотрудник может нажать «🔔 Telegram» на странице заказов.`);
+    await load();
+  } catch (e) { alert(e.message); b.disabled = false; b.textContent = 'Настроить бота'; }
+}
 async function load() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { location.href = 'index.html'; return; }
@@ -184,12 +204,16 @@ async function load() {
   const r = await sb.from('profiles').select('*').order('role').order('email');
   if (r.error) throw r.error;
   users = r.data;
-  $('status').innerHTML = '<span>Новый пользователь получает временный пароль и при первом входе придумывает свой. Код входа всегда приходит на почту.</span>';
+  $('status').innerHTML = '<span>Новый пользователь получает временный пароль и при первом входе придумывает свой. Код входа всегда приходит на почту.</span>'
+    + `<span>Telegram-бот: <b class="${me.botReady ? 'ok' : 'no'}">${me.botReady ? 'работает' : 'не настроен'}</b></span>`
+    + `<button class="secondary" id="botSetup">${me.botReady ? 'Перенастроить бота' : 'Настроить бота'}</button>`;
+  $('botSetup').onclick = setupBot;
   $('list').innerHTML = users.map(u => `<tr class="${u.active ? '' : 'off'}">
       <td><b>${esc(u.email)}</b>${u.active ? '' : ' <span class="muted">(отключён)</span>'}${u.must_change ? '<br><span class="muted">ещё не сменил временный пароль</span>' : ''}</td>
       <td>${esc(u.name)}</td>
       <td><span class="role ${u.role}">${ROLE[u.role]}</span></td>
       <td>${u.role === 'customer' ? esc(u.customer) : '<span class="muted">все</span>'}</td>
+      <td>${u.telegram_chat_id ? '✓ ' + esc(u.telegram_name || '') : '<span class="muted">—</span>'}</td>
       <td>${fmtTs(u.last_login)}</td>
       <td><div class="acts">
         <button class="secondary" onclick="openForm('${u.id}')">Изм.</button>
@@ -246,7 +270,7 @@ async function delUser(id) {
   try { await adminCall({ action: 'delete', id }); await load(); } catch (e) { alert(e.message); }
 }
 $('formBg').addEventListener('click', e => { if (e.target.id === 'formBg') closeForm(); });
-load().catch(e => { $('list').innerHTML = `<tr><td colspan="6" class="err">${esc(e.message)}</td></tr>`; });
+load().catch(e => { $('list').innerHTML = `<tr><td colspan="7" class="err">${esc(e.message)}</td></tr>`; });
 </script>
 </body>
 </html>
