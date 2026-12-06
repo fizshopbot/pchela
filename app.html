@@ -236,7 +236,67 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   body.no-sum .c-sum { display: none !important; }
   body.ro .op, body.ro .asm-btn, body.ro .date-cell { cursor: default; pointer-events: none; }
   body.ro select.status-select, body.ro select.note-select { appearance: none; -webkit-appearance: none; }
+  
+  /* ===================== Тёмная тема ===================== */
+  html[data-theme="dark"] { color-scheme: dark; }
+  html[data-theme="dark"] input, html[data-theme="dark"] select:not(.status-select), html[data-theme="dark"] textarea {
+    background-color: #0f1319; color: var(--text); border-color: var(--border); }
+  html[data-theme="dark"] input::placeholder { color: #6b7686; }
+  .theme-btn { min-width: 40px; }
+  html[data-theme="dark"] {
+    --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #9aa6b5;
+    --blue: #3b82f6; --blue-dark: #6ea8fe; --blue-soft: #1c3557; --blue-line: #232c3a;
+    --border: #2b3442; --danger: #f87171;
+    --green: #22c55e; --green-mid: #16a34a; --green-dark: #15803d;
+  }
+  html[data-theme="dark"] header, html[data-theme="dark"] .toolbar-row, html[data-theme="dark"] .card { box-shadow: none; border-bottom: 1px solid var(--border); }
+  html[data-theme="dark"] .stat, html[data-theme="dark"] .rate-panel, html[data-theme="dark"] .mini-cal { background: var(--card); box-shadow: none; }
+  html[data-theme="dark"] .brand svg > circle:first-of-type { fill: #fdf6d8; }
+  html[data-theme="dark"] .cal-grid .day.has-due { background: #1a2b45; }
+  html[data-theme="dark"] .cal-grid .day.other { color: #3a4454; }
+  html[data-theme="dark"] th.sortable:hover { background: #24466f; }
+  html[data-theme="dark"] tr.main:hover td { background: #1b2230; }
+  html[data-theme="dark"] .hours, html[data-theme="dark"] .cust { color: #c3ccd8; }
+  html[data-theme="dark"] .type-badge.assembly, html[data-theme="dark"] .asm-btn.no { background: #3a2e10; color: #fcd34d; border-color: #5c4613; }
+  html[data-theme="dark"] .op { color: #b7c1cf; background: #1a1f28; border-color: #3a4456; }
+  html[data-theme="dark"] .op:hover { background: #232a36; }
+  html[data-theme="dark"] .op.done { border-color: #2c5285; }
+  html[data-theme="dark"] .op.active, html[data-theme="dark"] .btn-pdf { background: #2563eb; border-color: #2563eb; color: #fff; }
+  html[data-theme="dark"] .progress { background: #1e2a23; }
+  html[data-theme="dark"] .st-wait { background: #232a36; color: #c3ccd8; }
+  html[data-theme="dark"] .st-hold { background: #3f1d1d; }
+  html[data-theme="dark"] .st-ready { background: #14532d; color: #bbf7d0; }
+  html[data-theme="dark"] .note-select { background: var(--card); }
+  html[data-theme="dark"] .note-select.alert, html[data-theme="dark"] .mini-btn.pdf-del,
+  html[data-theme="dark"] .op-row .del, html[data-theme="dark"] .sp-row button { background: #3f1d1d; border-color: #5f2727; }
+  html[data-theme="dark"] button.danger { border-color: #5f2727; }
+  html[data-theme="dark"] .mark-black { color: #e6edf3; }
+  html[data-theme="dark"] .mark-orange { color: #fb923c; }
+  html[data-theme="dark"] .mark-green { color: #4ade80; }
+  html[data-theme="dark"] .mark-blue { color: #60a5fa; }
+  html[data-theme="dark"] tr.spec > td { background: #11151c; }
+  html[data-theme="dark"] .modal-bg { background: rgba(0, 0, 0, .6); }
+  html[data-theme="dark"] .user-box a { color: #cfe0ff; }
   </style>
+<script>
+/* Тема: запомненная или как в системе. Ставим до отрисовки, чтобы не мигало белым */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('pchela_theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+})();
+function toggleTheme() {
+  var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('pchela_theme', t); } catch (e) {}
+  document.querySelectorAll('.theme-btn').forEach(function (b) { b.textContent = t === 'dark' ? '☀️' : '🌙'; });
+  if (typeof fitSpecRows === 'function') fitSpecRows();
+}
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.theme-btn').forEach(function (b) { b.textContent = document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'; });
+});
+</script>
 </head>
 <body>
 
@@ -328,6 +388,7 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   <div class="user-box">
     <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
     <a href="users.html" id="usersBtn" hidden>Пользователи</a>
+    <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
     <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
     <button class="secondary" onclick="logout()">Выйти</button>
   </div>

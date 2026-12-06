@@ -44,15 +44,52 @@
   .pwbox { background: #fefce8; border: 1px solid #fde047; border-radius: 10px; padding: 14px; margin: 10px 0; font-size: 14px; line-height: 1.5; }
   .pwbox code { font-size: 22px; font-weight: 800; letter-spacing: 1px; background: #fff; padding: 2px 8px; border-radius: 6px; user-select: all; }
   [hidden] { display: none !important; }
-</style>
+
+  /* ===================== Тёмная тема ===================== */
+  html[data-theme="dark"] { color-scheme: dark; }
+  html[data-theme="dark"] input, html[data-theme="dark"] select:not(.status-select), html[data-theme="dark"] textarea {
+    background-color: #0f1319; color: var(--text); border-color: var(--border); }
+  html[data-theme="dark"] input::placeholder { color: #6b7686; }
+  .theme-btn { min-width: 40px; }
+  html[data-theme="dark"] { --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #9aa6b5;
+    --blue: #3b82f6; --blue-dark: #6ea8fe; --blue-soft: #1c3557; --line: #232c3a; --border: #2b3442; --danger: #f87171; --green: #4ade80; }
+  html[data-theme="dark"] header, html[data-theme="dark"] .card { box-shadow: none; border-bottom: 1px solid var(--border); }
+  html[data-theme="dark"] button:not(.secondary):not(.danger) { background: #2563eb; }
+  html[data-theme="dark"] .role.admin { background: #3f1d1d; color: #fca5a5; }
+  html[data-theme="dark"] .role.customer { background: #14532d; color: #bbf7d0; }
+  html[data-theme="dark"] button.danger { border-color: #5f2727; }
+  html[data-theme="dark"] .pwbox { background: #2b2410; border-color: #5c4613; }
+  html[data-theme="dark"] .pwbox code { background: #0f1319; }
+  html[data-theme="dark"] .modal-bg { background: rgba(0, 0, 0, .6); }
+  </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script>
+/* Тема: запомненная или как в системе. Ставим до отрисовки, чтобы не мигало белым */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('pchela_theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+})();
+function toggleTheme() {
+  var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('pchela_theme', t); } catch (e) {}
+  document.querySelectorAll('.theme-btn').forEach(function (b) { b.textContent = t === 'dark' ? '☀️' : '🌙'; });
+  if (typeof fitSpecRows === 'function') fitSpecRows();
+}
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.theme-btn').forEach(function (b) { b.textContent = document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'; });
+});
+</script>
 </head>
 <body>
 <header>
   <h1>Пользователи</h1>
   <a href="app.html">← к заказам</a>
   <span class="sp"></span>
+  <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
   <button onclick="openForm(null)">+ Добавить пользователя</button>
 </header>
 <main>
