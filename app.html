@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <style>
@@ -410,7 +410,6 @@ document.addEventListener('DOMContentLoaded', function () {
     <div class="ttl">Цена нормочаса, ₽/ч · клик по году — фильтр</div>
     <div id="rateRows"></div>
     <div class="rate-filter-info" id="rateFilterInfo"></div>
-    <div class="month-panel" id="monthPanel" hidden></div>
   </section>
 
   <aside class="mini-cal">
@@ -717,8 +716,87 @@ function rememberSynced() {
   synced = new Map(orders.map(o => [o.id, orderKey(o)]));
   syncedRates = JSON.stringify(rates);
 }
+/* Повторить запрос при сбое связи (медленный/нестабильный интернет) */
+async function withRetry(fn, tries = 3) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); }
+    catch (e) {
+      last = e;
+      if (/Нужно войти|временный пароль|Нет доступа/.test(errText(e))) throw e;
+      await new Promise(r => setTimeout(r, 900 * (i + 1)));
+    }
+  }
+  throw last;
+}
+/* Заказы запоминаются в браузере: при следующем открытии сайт показывает их сразу,
+   а с сервера докачивает только то, что изменилось. */
+let serverStamp = new Map(); // id заказа → время его последнего изменения на сервере
+const CACHE_V = 1;
+function cacheKey() { return 'pchela_cache_' + CACHE_V + '_' + (ME && ME.id); }
+function readCache() {
+  try { const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null'); return c && c.v === CACHE_V ? c : null; }
+  catch (e) { return null; }
+}
+let cacheTimer = null;
+function writeCacheSoon() {
+  if (RO || !ME) return;
+  clearTimeout(cacheTimer);
+  cacheTimer = setTimeout(() => {
+    try {
+      const rows = {};
+      // в память кладём только подтверждённые сервером версии (не несохранённые правки)
+      synced.forEach((json, id) => { if (json && json[0] === '{') rows[id] = { u: serverStamp.get(id) || '', d: JSON.parse(json) }; });
+      localStorage.setItem(cacheKey(), JSON.stringify({ v: CACHE_V, rows, rates: JSON.parse(syncedRates || '{}') }));
+    } catch (e) { try { localStorage.removeItem(cacheKey()); } catch (_) {} }
+  }, 800);
+}
+function clearCaches() {
+  try { Object.keys(localStorage).filter(k => k.startsWith('pchela_cache_')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+}
+async function loadStaffOrders() {
+  // 1) список «номер заказа + когда менялся» — несколько килобайт
+  const stamps = await withRetry(async () => {
+    const all = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from('orders').select('id, updated_at').order('id').range(from, from + 999);
+      if (error) throw error;
+      all.push(...data);
+      if (data.length < 1000) break;
+    }
+    return all;
+  });
+  // 2) целиком качаем только новые и изменённые заказы
+  const known = new Map();
+  synced.forEach((json, id) => { if (json && json[0] === '{') known.set(id, json); });
+  const need = stamps.filter(r => !known.has(r.id) || serverStamp.get(r.id) !== r.updated_at).map(r => r.id);
+  const fresh = new Map();
+  for (let i = 0; i < need.length; i += 100) {
+    const ids = need.slice(i, i + 100);
+    const rows = await withRetry(async () => {
+      const { data, error } = await sb.from('orders').select('id, updated_at, data').in('id', ids);
+      if (error) throw error;
+      return data;
+    });
+    rows.forEach(r => fresh.set(r.id, r));
+  }
+  const list = [];
+  const stampMap = new Map();
+  stamps.forEach(r => {
+    const f = fresh.get(r.id);
+    if (f) { list.push(f.data); stampMap.set(r.id, f.updated_at); }
+    else if (known.has(r.id)) { list.push(JSON.parse(known.get(r.id))); stampMap.set(r.id, r.updated_at); }
+  });
+  const st = await withRetry(async () => {
+    const { data, error } = await sb.from('settings').select('value').eq('key', 'rates').maybeSingle();
+    if (error) throw error;
+    return data;
+  });
+  return { list, stampMap, rates: (st && st.value) || {}, downloaded: need.length };
+}
+
 async function load() {
-  const prof = await requireLogin();
+  const prof = await withRetry(requireLogin);
   ME = Object.assign({}, prof, { login: prof.email, roleName: ROLE_NAMES[prof.role], showSum: prof.showSum !== false });
   RO = ME.role === 'customer';
   applyRole();
@@ -726,27 +804,38 @@ async function load() {
   let list = [];
   if (RO) {
     // Заказчик получает только свои заказы и без внутренних цен — это делает база
-    const { data, error } = await sb.rpc('customer_orders');
-    if (error) throw error;
-    list = data || [];
+    list = await withRetry(async () => {
+      const { data, error } = await sb.rpc('customer_orders');
+      if (error) throw error;
+      return data || [];
+    });
     rates = {};
   } else {
-    for (let from = 0; ; from += 1000) {   // Supabase отдаёт максимум 1000 строк за раз
-      const { data, error } = await sb.from('orders').select('data').order('id').range(from, from + 999);
-      if (error) throw error;
-      list.push(...data.map(r => r.data));
-      if (data.length < 1000) break;
+    // Первое открытие: сразу показываем то, что помним с прошлого раза
+    if (!orders.length) {
+      const c = readCache();
+      if (c && c.rows) {
+        orders = Object.values(c.rows).map(r => r.d);
+        serverStamp = new Map(Object.entries(c.rows).map(([id, r]) => [+id, r.u]));
+        rates = c.rates || {};
+        rememberSynced();
+        render();
+        setSaveState('saving', null, 'Проверяю обновления…');
+      }
     }
-    const { data: st, error } = await sb.from('settings').select('value').eq('key', 'rates').maybeSingle();
-    if (error) throw error;
-    rates = (st && st.value) || {};
+    const res = await loadStaffOrders();
+    list = res.list;
+    serverStamp = res.stampMap;
+    rates = res.rates;
   }
   const openIds = new Set(orders.filter(o => o._open).map(o => o.id));
   orders = list;
   orders.forEach(o => { if (openIds.has(o.id)) o._open = true; });
   rememberSynced();
+  writeCacheSoon();
   migrate(); // если что-то исправилось — save() отправит только изменённые заказы
   migratePdfs();
+  lastRefresh = Date.now();
 }
 /* Перенос данных со старых версий + исправление дублей id */
 function migrate() {
@@ -807,7 +896,13 @@ function save() {
   pendingSaves++; setSaveState('saving');
   syncChain = syncChain
     .then(() => pushToServer(body))
-    .then(() => { pendingSaves--; if (!pendingSaves) setSaveState('ok'); })
+    .then(() => {
+      pendingSaves--;
+      body.upsert.forEach(o => serverStamp.set(o.id, '')); // при следующем открытии докачаем свежую версию
+      body.delete.forEach(id => serverStamp.delete(id));
+      writeCacheSoon();
+      if (!pendingSaves) setSaveState('ok');
+    })
     .catch(err => {
       pendingSaves--;
       // Не сохранилось — помечаем «грязным» и повторяем через 5 секунд
@@ -851,17 +946,18 @@ async function checkStillLoggedIn() {
   alert('Время входа истекло (12 часов) — последние изменения не сохранились. Войдите заново и повторите их.');
   location.href = 'index.html';
 }
-function setSaveState(st, msg) {
+function setSaveState(st, msg, text) {
   const el = document.getElementById('saveState');
   if (!el) return;
   el.className = 'save-state ' + (st === 'ok' ? 'ok' : st === 'err' ? 'err' : '');
-  el.textContent = st === 'ok' ? '✓ Сохранено' : st === 'err' ? `⚠ Не сохранено: ${msg}. Повтор через 5 с…` : 'Сохранение…';
+  el.textContent = text || (st === 'ok' ? '✓ Сохранено' : st === 'err' ? `⚠ Не сохранено: ${msg}. Повтор через 5 с…` : 'Сохранение…');
 }
 window.addEventListener('beforeunload', e => {
   if (!RO && ME && (pendingSaves || !diffForServer().empty)) { e.preventDefault(); e.returnValue = ''; }
 });
 /* Подтягиваем изменения коллег: раз в минуту и при возврате на вкладку */
 async function refreshFromServer() {
+  lastRefresh = Date.now();
   const a = document.activeElement;
   if (!ME || pendingSaves || document.querySelector('.modal-bg.open')) return;
   if (a && (a.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) && a.id !== 'search') return;
@@ -871,7 +967,7 @@ async function refreshFromServer() {
 /* ---------- Мгновенная синхронизация между пользователями ---------- */
 /* Любое изменение заказа (статус, операции, PDF…) прилетает остальным за секунду.
    Если человек как раз правит этот заказ — изменение подождёт, пока он закончит. */
-let rtChannel = null, rtNeedRender = false;
+let rtChannel = null, rtNeedRender = false, rtStatus = '', lastRefresh = 0;
 const remoteQueue = new Map();
 function startRealtime() {
   if (RO || rtChannel || !sb.channel) return;
@@ -890,7 +986,11 @@ function startRealtime() {
       syncedRates = JSON.stringify(rates);
       scheduleRender();
     })
-    .subscribe();
+    .subscribe(status => {
+      // связь пропадала (сон ноутбука, интернет) — после восстановления докачиваем пропущенное
+      if (status === 'SUBSCRIBED' && rtStatus && rtStatus !== 'SUBSCRIBED') refreshFromServer();
+      rtStatus = status;
+    });
 }
 function isEditingOrder(id) {
   if (editId === id && document.getElementById('modalBg').classList.contains('open')) return true;
@@ -908,6 +1008,7 @@ function applyRemoteQueue() {
     if (ev.eventType === 'DELETE') {
       if (local) { orders = orders.filter(o => o.id !== id); changed = true; }
       synced.delete(id);
+      serverStamp.delete(id);
     } else {
       const d = ev.new.data;
       if (!d) continue;
@@ -915,10 +1016,11 @@ function applyRemoteQueue() {
       if (local && synced.get(id) === key) continue;
       if (local) { d._open = local._open; orders[orders.indexOf(local)] = d; } else orders.push(d);
       synced.set(id, key);
+      serverStamp.set(id, ev.new.updated_at || '');
       changed = true;
     }
   }
-  if (changed) scheduleRender();
+  if (changed) { scheduleRender(); writeCacheSoon(); }
 }
 function scheduleRender() {
   const a = document.activeElement;
@@ -945,6 +1047,7 @@ function applyRole() {
 async function logout() {
   if (pendingSaves && !confirm('Ещё идёт сохранение. Всё равно выйти?')) return;
   try { await sb.rpc('logout_session'); } catch (e) {}
+  clearCaches();
   await sb.auth.signOut({ scope: 'local' });
   location.href = 'index.html';
 }
@@ -1981,10 +2084,23 @@ function downloadTemplate() {
 }
 
 /* ---------- Импорт из Excel ---------- */
-function importExcel(input) {
+/* Библиотека для .xlsx (~1 МБ) грузится только когда она нужна — при импорте */
+let xlsxLoading = null;
+function loadXLSX() {
+  if (typeof XLSX !== 'undefined') return Promise.resolve();
+  if (!xlsxLoading) xlsxLoading = new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    sc.onload = ok; sc.onerror = () => { xlsxLoading = null; fail(new Error('нет связи')); };
+    document.head.appendChild(sc);
+  });
+  return xlsxLoading;
+}
+async function importExcel(input) {
   const file = input.files[0];
   if (!file) return;
   const name = file.name.toLowerCase();
+  if (name.endsWith('.xlsx')) { try { await loadXLSX(); } catch (e) {} }
 
   /* Настоящий .xlsx: ищем лист «Заказы», иначе первый лист.
      cellDates: true — ячейки с датами читаются как даты,
@@ -2321,13 +2437,22 @@ document.getElementById('partModalBg').addEventListener('click', e => { if (e.ta
 document.getElementById('histModalBg').addEventListener('click', e => { if (e.target.id === 'histModalBg') closeHistory(); });
 document.getElementById('tgModalBg').addEventListener('click', e => { if (e.target.id === 'tgModalBg') closeTelegram(); });
 window.addEventListener('resize', () => { fitSpecRows(); updateTableFit(); });
-window.addEventListener('focus', refreshFromServer);
-setInterval(refreshFromServer, 60000);
-setInterval(() => { if (RO) refreshFromServer(); }, 30000);
+/* Подстраховка: если мгновенная синхронизация недоступна — проверять обновления раз в 2 минуты;
+   при возврате на вкладку — не чаще раза в 30 секунд (это дёшево: качаются только изменения) */
+window.addEventListener('focus', () => { if (Date.now() - lastRefresh > 30000) refreshFromServer(); });
+setInterval(() => { if (!RO && rtStatus !== 'SUBSCRIBED') refreshFromServer(); }, 120000);
+setInterval(() => { if (RO) refreshFromServer(); }, 60000);
 load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswordModal(true); startRealtime(); })
   .catch(e => {
+    if (orders.length) { // показаны заказы из памяти — сайт работает, просто нет связи
+      render();
+      setSaveState('err', null, '⚠ Нет связи с сервером — показаны заказы с прошлого раза. Проверьте интернет.');
+      startRealtime();
+      return;
+    }
     document.getElementById('ordersBody').innerHTML =
-      `<tr><td colspan="12" class="load-err">Не удалось загрузить заказы: ${esc(errText(e))}</td></tr>`;
+      `<tr><td colspan="12" class="load-err">Не удалось загрузить заказы: ${esc(errText(e))}<br><br>`
+      + `<button onclick="location.reload()">Повторить</button></td></tr>`;
   });
 </script>
 </body>
