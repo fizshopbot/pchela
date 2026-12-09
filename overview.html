@@ -141,6 +141,8 @@ function toggleTheme() {
   <nav class="nav">
     <span class="who"><b id="userName">…</b> <span id="userRole"></span></span>
     <a href="app.html" class="staff" hidden>🔧 Токарка</a>
+    <a href="milling.html" class="mill" hidden>🛠 Фрезерка</a>
+    <a href="assembly.html" class="mill" hidden>🔩 Сборка</a>
     <a href="calendar.html" class="staff" hidden>📅 Сроки</a>
     <a href="analytics.html" class="staff" hidden>📊 Аналитика</a>
     <a href="documents.html" class="staff" hidden>📁 Документы</a>
@@ -166,10 +168,10 @@ function toggleTheme() {
     <div class="card">
       <table>
         <thead>
-          <tr class="top"><th class="blank" colspan="4"></th><th colspan="4">Готовность по участкам</th><th class="blank" colspan="4"></th></tr>
+          <tr class="top"><th class="blank" colspan="4"></th><th colspan="5">Готовность по участкам</th><th class="blank" colspan="4"></th></tr>
           <tr class="sec">
-            <th>№</th><th>Дата поступления чертежей</th><th class="cust-h">Заказчик</th><th>Наименование заказа</th>
-            <th class="stg">Токарка</th><th class="stg">Фрезерка</th><th class="stg">Слесарка / Сборка</th><th class="stg">Упаковка</th>
+            <th>№</th><th>Дата<br>поступления</th><th class="cust-h">Заказчик</th><th>Наименование заказа</th>
+            <th class="stg">Токарка</th><th class="stg">Фрезерка<br>после токарки</th><th class="stg">Фрезерка<br>пластин</th><th class="stg">Слесарка /<br>Сборка</th><th class="stg">Упаковка</th>
             <th>План отгрузки</th><th>Факт отгрузки</th><th>Оплата</th><th>Примечание</th>
           </tr>
         </thead>
@@ -233,6 +235,7 @@ async function guard() {
   $('userName').textContent = me.name || me.email;
   $('userRole').textContent = (ROLE_NAMES[me.role] || '') + (me.role === 'customer' && me.customer ? ' · ' + me.customer : '');
   document.querySelectorAll('.staff').forEach(a => { a.hidden = !STAFF; });
+  document.querySelectorAll('.mill').forEach(a => { a.hidden = !(STAFF || me.role === 'miller'); });
   $('usersBtn').hidden = me.role !== 'admin';
   $('clickHint').hidden = !STAFF;
   if (me.role === 'customer') {
@@ -251,7 +254,7 @@ function readCache() {
 async function loadStaff() {
   const cache = readCache();
   const known = new Map(cache ? Object.entries(cache.rows).map(([id, r]) => [+id, r]) : []);
-  if (cache && !orders.length) { orders = [...known.values()].map(r => r.d); show(); }
+  if (cache && !orders.length) { orders = [...known.values()].map(r => r.d); attachWork(); show(); }
   const stamps = await withRetry(async () => {
     const all = [];
     for (let from = 0; ; from += 1000) {
@@ -292,8 +295,24 @@ async function loadRpc() {
     return data || [];
   });
 }
+/* Работы на участках (Фрезерка, Сборка) — для готовности в столбцах.
+   Заказчику они уже пришли вместе с заказами (только отметки «готово»). */
+let WORK = new Map();
+async function loadWork() {
+  const map = new Map();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('order_work').select('order_id, mill, asm').order('order_id').range(from, from + 999);
+    if (error) throw error;
+    data.forEach(r => map.set(r.order_id, { mill: Array.isArray(r.mill) ? r.mill : [], asm: r.asm || {} }));
+    if (data.length < 1000) break;
+  }
+  WORK = map;
+}
+function attachWork() { if (ME.role !== 'customer') orders.forEach(o => { o._w = WORK.get(o.id) || null; }); }
 async function loadAll() {
   if (STAFF) await loadStaff(); else await loadRpc();
+  if (ME.role !== 'customer') { try { await loadWork(); } catch (e) { /* обновление 8 ещё не поставлено */ } }
+  attachWork();
   lastLoad = Date.now();
 }
 
@@ -301,9 +320,8 @@ async function loadAll() {
 function stageCell(o, st) {
   const s = stageState(o, st);
   if (!s.need) return `<td class="stg" data-l="${st.name}"><span class="dash">—</span></td>`;
-  const at = (o.stageAt || {})[st.key];
   let html;
-  if (s.done === s.total) html = `<span class="pill ok" title="${st.name}: готово">${at ? fmtD(at) : 'готово'}</span>`;
+  if (s.done === s.total) { const dt = stageDate(o, st, s); html = `<span class="pill ok" title="${st.name}: готово">${dt ? fmtD(dt) : 'готово'}</span>`; }
   else if (s.started) html = `<span class="pill go" title="${st.name}: участок прошли ${s.done} из ${s.total} позиций">${s.done} / ${s.total} дет.</span>`;
   else html = `<span class="pill wait" title="${st.name}: детали ещё не дошли до участка">ожидает</span>`;
   return `<td class="stg" data-l="${st.name}">${html}</td>`;
@@ -350,7 +368,7 @@ function render() {
   const rows = filtered().sort((a, b) => (a.drawDate || '').localeCompare(b.drawDate || '') || a.id - b.id);
   const fActive = !!($('fSearch').value.trim() || $('fCust').value || yearSel || $('fHidePaid').checked);
   $('shown').innerHTML = fActive ? `Показано <b>${rows.length}</b> из ${orders.length}` : '';
-  const cols = ME.role === 'customer' ? 11 : 12;
+  const cols = ME.role === 'customer' ? 12 : 13;
   document.querySelectorAll('.cust-h').forEach(th => { th.hidden = ME.role === 'customer'; });
   document.querySelector('tr.top th.blank').colSpan = ME.role === 'customer' ? 3 : 4;
 

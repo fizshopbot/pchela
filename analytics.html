@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="stages.js"></script>
 <style>
   :root {
     --bg: #f2f7fb; --card: #fff; --text: #1e293b; --muted: #5b6b80; --line: #e2ecf5; --border: #d5e1ec;
@@ -32,6 +33,11 @@
   main { max-width: 1250px; margin: 22px auto; padding: 0 20px; }
   .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
   .filters label { font-size: 13px; color: var(--muted); }
+  .tabs { display: inline-flex; margin-right: 10px; }
+  .tabs button { border-radius: 0; margin-left: -1px; font-weight: 600; }
+  .tabs button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .tabs button:last-child { border-radius: 0 8px 8px 0; }
+  .tabs button.on { background: var(--blue-soft); color: var(--blue-dark); border-color: var(--series-1); position: relative; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
   .tile { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
   .tile .lbl { font-size: 13px; color: var(--muted); }
@@ -118,6 +124,9 @@ function toggleTheme() {
 </header>
 <main>
   <div class="filters">
+    <span class="tabs" id="tabs">
+      <button data-tab="turn">🔧 Токарка</button><button data-tab="mill">🛠 Фрезерка</button><button data-tab="asm">🔩 Сборка</button><button data-tab="all">🗂 Общая</button>
+    </span>
     <label for="fYear">Год</label><select id="fYear"></select>
     <label for="fCust">Заказчик</label><select id="fCust"><option value="">Все заказчики</option></select>
   </div>
@@ -143,28 +152,28 @@ function toggleTheme() {
         <table class="data" id="t-cust" hidden></table>
       </section>
       <section class="card">
-        <div class="card-head"><h2>Нормочасы по месяцам</h2><span class="unit">ч</span><span class="sp"></span>
+        <div class="card-head"><h2 id="hHours">Нормочасы по месяцам</h2><span class="unit" id="uHours">ч</span><span class="sp"></span>
           <button data-table="t-hours">Таблицей</button></div>
         <p class="card-sub" id="subHours"></p>
         <div id="chartHours"></div>
         <table class="data" id="t-hours" hidden></table>
       </section>
       <section class="card">
-        <div class="card-head"><h2>Марки материала</h2><span class="unit">деталей, шт.</span><span class="sp"></span>
+        <div class="card-head"><h2 id="hMarks">Марки материала</h2><span class="unit" id="uMarks">деталей, шт.</span><span class="sp"></span>
           <button data-table="t-marks">Таблицей</button></div>
         <p class="card-sub" id="subMarks"></p>
         <div id="chartMarks"></div>
         <table class="data" id="t-marks" hidden></table>
       </section>
       <section class="card">
-        <div class="card-head"><h2>Заказы по статусам</h2><span class="unit">шт.</span><span class="sp"></span>
+        <div class="card-head"><h2 id="hStatus">Заказы по статусам</h2><span class="unit" id="uStatus">шт.</span><span class="sp"></span>
           <button data-table="t-status">Таблицей</button></div>
         <p class="card-sub" id="subStatus"></p>
         <div id="chartStatus"></div>
         <table class="data" id="t-status" hidden></table>
       </section>
     </div>
-    <p class="note">Суммы считаются так же, как в таблице заказов: материал/кооп + Тшт × цена нормочаса года чертежей, по дате получения чертежей.</p>
+    <p class="note" id="note"></p>
   </div>
 </main>
 <div id="tip"></div>
@@ -173,7 +182,10 @@ function toggleTheme() {
 const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
 const MONTHS_FULL = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const STATUSES = ['В работе', 'Ожидание', 'Остановлен', 'Готов к отгрузке', 'Отгружено', 'Оплачено'];
-let orders = [], rates = {};
+let orders = [], rates = {}, WORK = new Map(), millRates = {}, asmRates = {};
+let TAB = 'turn';
+try { TAB = localStorage.getItem('pchela_an_tab') || 'turn'; } catch (e) {}
+if (!['turn', 'mill', 'asm', 'all'].includes(TAB)) TAB = 'turn';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const money = v => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(v));
@@ -202,8 +214,16 @@ async function load() {
     orders.push(...data.map(r => r.data));
     if (data.length < 1000) break;
   }
-  const { data: st } = await sb.from('settings').select('value').eq('key', 'rates').maybeSingle();
-  rates = (st && st.value) || {};
+  const { data: st } = await sb.from('settings').select('key, value').in('key', ['rates', 'mill_rates', 'asm_rates']);
+  const get = k => ((st || []).find(r => r.key === k) || {}).value || {};
+  rates = get('rates'); millRates = get('mill_rates'); asmRates = get('asm_rates');
+  // работы фрезерки и сборки (если обновление 8 ещё не поставлено — просто пусто)
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('order_work').select('order_id, mill, asm').order('order_id').range(from, from + 999);
+    if (error) break;
+    data.forEach(r => WORK.set(r.order_id, { mill: Array.isArray(r.mill) ? r.mill : [], asm: r.asm || {} }));
+    if (data.length < 1000) break;
+  }
   return true;
 }
 
@@ -278,79 +298,159 @@ function topN(map, n) {
   return [...all.slice(0, n - 1), { name: 'Прочие', value: rest }];
 }
 
+/* Что считаем на каждой вкладке */
+const W = o => WORK.get(o.id);
+const tSum = o => orderSum(o), mSum = o => millSum(o, W(o), millRates), aSum = o => asmSum(o, W(o), asmRates);
+const TABS = {
+  turn: {
+    name: 'Токарка', inc: o => (o.parts || []).length > 0, sum: tSum,
+    sec: { title: 'Нормочасы по месяцам', unit: 'ч', f: orderTime, fmt: v => num1(v) + ' ч', tile: 'Нормочасы',
+           sub: (y, who) => `Сколько нормочасов (Тшт × кол-во) пришлось на заказы каждого месяца ${y} года${who}.` },
+    note: 'Токарка: материал/кооп + Тшт × цена нормочаса года чертежей, по дате получения чертежей.',
+  },
+  mill: {
+    name: 'Фрезерка', inc: o => ((W(o) || {}).mill || []).length > 0, sum: mSum,
+    sec: { title: 'Погонные метры по месяцам', unit: 'м', f: o => millLen(W(o)), fmt: v => num1(v) + ' м', tile: 'Погонных метров',
+           sub: (y, who) => `Сколько погонных метров фрезерки пришлось на заказы каждого месяца ${y} года${who}.` },
+    note: 'Фрезерка: погонный метраж × цена погонного метра года чертежей, по дате получения чертежей.',
+  },
+  asm: {
+    name: 'Сборка', inc: o => asmHours(W(o)) > 0, sum: aSum,
+    sec: { title: 'Часы сборки и упаковки по месяцам', unit: 'ч', f: o => asmHours(W(o)), fmt: v => num1(v) + ' ч', tile: 'Часов',
+           sub: (y, who) => `Сколько часов сборки и упаковки пришлось на заказы каждого месяца ${y} года${who}.` },
+    note: 'Сборка: (часы сборки + часы упаковки) × цена нормочаса сборки года чертежей, по дате получения чертежей.',
+  },
+  all: {
+    name: 'Все участки', inc: () => true, sum: o => tSum(o) + mSum(o) + aSum(o),
+    sec: { title: 'Заказы по месяцам', unit: 'шт.', f: () => 1, fmt: v => Math.round(v) + ' шт.', tile: null,
+           sub: (y, who) => `Сколько заказов поступило в каждом месяце ${y} года${who}.` },
+    note: 'Общая: сумма токарки, фрезерки и сборки по каждому заказу, по дате получения чертежей.',
+  },
+};
+
 function render() {
+  const T = TABS[TAB];
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
   const year = +$('fYear').value, cust = $('fCust').value;
   const css = getComputedStyle(document.documentElement);
   const c1 = css.getPropertyValue('--series-1').trim(), c2 = css.getPropertyValue('--series-2').trim();
   const byCust = o => !cust || (o.customer || '') === cust;
-  const cur = orders.filter(o => yearOf(o.drawDate) === year && byCust(o));
-  const prev = orders.filter(o => yearOf(o.drawDate) === year - 1 && byCust(o));
+  const cur = orders.filter(o => yearOf(o.drawDate) === year && byCust(o) && T.inc(o));
+  const prev = orders.filter(o => yearOf(o.drawDate) === year - 1 && byCust(o) && T.inc(o));
 
   // Плитки
-  const sum = a => a.reduce((s, o) => s + orderSum(o), 0);
-  const hrs = a => a.reduce((s, o) => s + orderTime(o), 0);
+  const sum = a => a.reduce((s, o) => s + T.sum(o), 0);
+  const secT = a => a.reduce((s, o) => s + T.sec.f(o), 0);
   const delta = (a, b) => {
     if (!b) return '<span class="delta">нет данных за прошлый год</span>';
     const d = (a - b) / b * 100;
     return `<span class="delta ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(d))}% к ${year - 1}</span>`;
   };
   const S = sum(cur), P = sum(prev), avg = cur.length ? S / cur.length : 0, pavg = prev.length ? P / prev.length : 0;
+  let last;
+  if (T.sec.tile) last = [T.sec.tile, T.sec.fmt(secT(cur)), delta(secT(cur), secT(prev))];
+  else {
+    // Общая: сколько отгрузили в срок (есть и срок, и дата отгрузки)
+    const shipped = cur.filter(o => o.due && o.shippedAt);
+    const onTime = shipped.filter(o => o.shippedAt <= o.due).length;
+    last = ['Отгружено в срок', shipped.length ? Math.round(onTime / shipped.length * 100) + '%' : '—',
+      `<span class="delta">${shipped.length ? `${onTime} из ${shipped.length} с известной датой отгрузки` : 'сайт начал запоминать даты отгрузки недавно'}</span>`];
+  }
   $('tiles').innerHTML = [
     ['Выручка за ' + year, money(S) + ' ₽', delta(S, P)],
     ['Заказов', cur.length, delta(cur.length, prev.length)],
     ['Средний заказ', money(avg) + ' ₽', delta(avg, pavg)],
-    ['Нормочасы', num1(hrs(cur)) + ' ч', delta(hrs(cur), hrs(prev))],
+    last,
   ].map(([l, n, d]) => `<div class="tile"><div class="lbl">${l}</div><div class="num">${n}</div>${d}</div>`).join('');
 
   const who = cust ? ` · заказчик ${esc(cust)}` : '';
-  $('subMonths').innerHTML = `Сумма заказов по месяцу получения чертежей, в тысячах рублей: синие — ${year} год, оранжевые — ${year - 1}${who}. Число над столбиком — сумма за месяц.`;
-  $('subCust').innerHTML = `Сколько денег принёс каждый заказчик за ${year} год и его доля от общей выручки. Фильтр по заказчику на этот график не действует.`;
-  $('subHours').innerHTML = `Сколько нормочасов (Тшт × кол-во) пришлось на заказы каждого месяца ${year} года${who}.`;
-  $('subMarks').innerHTML = `Сколько деталей (штук) сделано из каждой марки материала в ${year} году${who}. Сборки не считаются.`;
-  $('subStatus').innerHTML = `В каком статусе сейчас заказы ${year} года${who}.`;
+  const what = TAB === 'all' ? 'Сумма заказов (токарка + фрезерка + сборка)' : `Сумма ${T.name.toLowerCase() === 'токарка' ? 'токарки' : T.name === 'Фрезерка' ? 'фрезерки' : 'сборки'}`;
+  $('subMonths').innerHTML = `${what} по месяцу получения чертежей, в тысячах рублей: синие — ${year} год, оранжевые — ${year - 1}${who}. Число над столбиком — сумма за месяц.`;
+  $('subCust').innerHTML = `Сколько денег (${T.name.toLowerCase()}) принёс каждый заказчик за ${year} год и его доля. Фильтр по заказчику на этот график не действует.`;
+  $('hHours').textContent = T.sec.title; $('uHours').textContent = T.sec.unit;
+  $('subHours').innerHTML = T.sec.sub(year, who);
+  $('note').textContent = 'Как считаются суммы — ' + T.note;
 
   // Выручка по месяцам: этот год и прошлый
   const perMonth = (a, f) => { const v = Array(12).fill(0); a.forEach(o => { const m = monthOf(o.drawDate); if (m) v[m - 1] += f(o); }); return v; };
-  const mCur = perMonth(cur, orderSum), mPrev = perMonth(prev, orderSum);
-  const k = v => num1(v / 1000);
+  const mCur = perMonth(cur, T.sum), mPrev = perMonth(prev, T.sum);
   $('legMonths').innerHTML = `<span><i style="background:${c1}"></i>${year}</span><span><i style="background:${c2}"></i>${year - 1}</span>`;
   vbars($('chartMonths'), [{ name: String(year), color: c1, values: mCur }, { name: String(year - 1), color: c2, values: mPrev }],
     v => Math.round(v / 1000).toLocaleString('ru-RU'), v => money(v) + ' ₽',
     v => v >= 1e5 ? Math.round(v / 1000).toLocaleString('ru-RU') : num1(v / 1000));
   table($('t-months'), ['Месяц', `${year}, ₽`, `${year - 1}, ₽`], MONTHS_FULL.map((m, i) => [m, money(mCur[i]), money(mPrev[i])]));
 
-  // Нормочасы по месяцам (одна серия)
-  const hCur = perMonth(cur, orderTime);
-  vbars($('chartHours'), [{ name: 'Нормочасы', color: c1, values: hCur }], v => Math.round(v).toLocaleString('ru-RU'), v => num1(v) + ' ч',
-    v => Math.round(v).toLocaleString('ru-RU'));
-  table($('t-hours'), ['Месяц', 'Нормочасы'], MONTHS_FULL.map((m, i) => [m, num1(hCur[i])]));
+  // Вторая величина по месяцам (одна серия)
+  const hCur = perMonth(cur, T.sec.f);
+  vbars($('chartHours'), [{ name: T.sec.title, color: c1, values: hCur }], v => Math.round(v).toLocaleString('ru-RU'), T.sec.fmt,
+    v => v >= 10 ? Math.round(v).toLocaleString('ru-RU') : num1(v));
+  table($('t-hours'), ['Месяц', T.sec.title], MONTHS_FULL.map((m, i) => [m, T.sec.fmt(hCur[i])]));
 
   // Заказчики
   const cm = new Map();
-  orders.filter(o => yearOf(o.drawDate) === year).forEach(o => cm.set(o.customer || '—', (cm.get(o.customer || '—') || 0) + orderSum(o)));
-  const custItems = topN(cm, 8);
+  orders.filter(o => yearOf(o.drawDate) === year && T.inc(o)).forEach(o => cm.set(o.customer || '—', (cm.get(o.customer || '—') || 0) + T.sum(o)));
   const custTotal = [...cm.values()].reduce((a, b) => a + b, 0);
-  hbars($('chartCust'), custItems, v => money(v), custTotal);
+  hbars($('chartCust'), topN(cm, 8), v => money(v), custTotal);
   table($('t-cust'), ['Заказчик', 'Выручка, ₽', 'Доля'], [...cm.entries()].sort((a, b) => b[1] - a[1])
     .map(([n, v]) => [n, money(v), custTotal ? Math.round(v / custTotal * 100) + '%' : '—']));
 
-  // Марки материала: сколько деталей (шт.)
+  // Разбивка (третья карточка)
   const mk = new Map();
-  cur.forEach(o => (o.parts || []).forEach(p => {
-    if (p.type === 'assembly') return;
-    const m = String(p.mark || '').trim() || 'не указана';
-    mk.set(m, (mk.get(m) || 0) + (+p.qty || 1));
-  }));
+  let bTitle, bUnit, bSub, bFmt;
+  if (TAB === 'turn') {
+    bTitle = 'Марки материала'; bUnit = 'деталей, шт.'; bFmt = v => v.toLocaleString('ru-RU') + ' шт.';
+    bSub = `Сколько деталей (штук) сделано из каждой марки материала в ${year} году${who}. Сборки не считаются.`;
+    cur.forEach(o => (o.parts || []).forEach(p => {
+      if (p.type === 'assembly') return;
+      const m = String(p.mark || '').trim() || 'не указана';
+      mk.set(m, (mk.get(m) || 0) + (+p.qty || 1));
+    }));
+  } else if (TAB === 'mill') {
+    bTitle = 'Марки материала'; bUnit = 'пог. м'; bFmt = v => num1(v) + ' м';
+    bSub = `Сколько погонных метров фрезерки пришлось на каждую марку материала в ${year} году${who}.`;
+    cur.forEach(o => W(o).mill.forEach(m => { const k = String(m.mark || '').trim() || 'не указана'; mk.set(k, (mk.get(k) || 0) + numV(m.len)); }));
+  } else if (TAB === 'asm') {
+    bTitle = 'Сборка и упаковка'; bUnit = 'ч'; bFmt = v => num1(v) + ' ч';
+    bSub = `Сколько часов ушло на сборку и сколько на упаковку в ${year} году${who}.`;
+    mk.set('Сборка', cur.reduce((s, o) => s + numV(W(o).asm.asmH), 0));
+    mk.set('Упаковка', cur.reduce((s, o) => s + numV(W(o).asm.packH), 0));
+  } else {
+    bTitle = 'Выручка по участкам'; bUnit = '₽'; bFmt = v => money(v);
+    bSub = `Сколько денег принёс каждый участок за ${year} год${who}.`;
+    mk.set('Токарка', cur.reduce((s, o) => s + tSum(o), 0));
+    mk.set('Фрезерка', cur.reduce((s, o) => s + mSum(o), 0));
+    mk.set('Сборка', cur.reduce((s, o) => s + aSum(o), 0));
+  }
   const markTotal = [...mk.values()].reduce((a, b) => a + b, 0);
-  hbars($('chartMarks'), topN(mk, 10), v => v.toLocaleString('ru-RU') + ' шт.', markTotal);
-  table($('t-marks'), ['Марка', 'Деталей, шт.'], [...mk.entries()].sort((a, b) => b[1] - a[1]).map(([n, v]) => [n, v.toLocaleString('ru-RU')]));
+  $('hMarks').textContent = bTitle; $('uMarks').textContent = bUnit; $('subMarks').innerHTML = bSub;
+  hbars($('chartMarks'), TAB === 'asm' || TAB === 'all' ? [...mk.entries()].map(([name, value]) => ({ name, value })) : topN(mk, 10), bFmt, markTotal);
+  table($('t-marks'), [bTitle, bUnit], [...mk.entries()].sort((a, b) => b[1] - a[1]).map(([n, v]) => [n, bFmt(v)]));
 
-  // Статусы
-  const sm = STATUSES.map(s => ({ name: s, value: cur.filter(o => o.status === s).length }));
-  hbars($('chartStatus'), sm, v => v + ' шт.', cur.length);
-  table($('t-status'), ['Статус', 'Заказов'], sm.map(i => [i.name, i.value]));
+  // Четвёртая карточка: статусы (во фрезерке — материал / кооп)
+  let items;
+  if (TAB === 'mill') {
+    $('hStatus').textContent = 'Материал / кооп'; $('uStatus').textContent = '₽';
+    $('subStatus').innerHTML = `Сумма фрезерки ${year} года${who}: на своём материале и в кооперации.`;
+    const sm = new Map();
+    cur.forEach(o => W(o).mill.forEach(m => { const k = m.src || 'не указано'; sm.set(k, (sm.get(k) || 0) + millPosSum(o, m, millRates)); }));
+    items = [...sm.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+    hbars($('chartStatus'), items, v => money(v) + ' ₽', items.reduce((s, i) => s + i.value, 0));
+    table($('t-status'), ['Материал / кооп', 'Сумма, ₽'], items.map(i => [i.name, money(i.value)]));
+  } else {
+    $('hStatus').textContent = 'Заказы по статусам'; $('uStatus').textContent = 'шт.';
+    $('subStatus').innerHTML = `В каком статусе сейчас заказы ${year} года${who}.`;
+    items = STATUSES.map(s => ({ name: s, value: cur.filter(o => o.status === s).length }));
+    hbars($('chartStatus'), items, v => v + ' шт.', cur.length);
+    table($('t-status'), ['Статус', 'Заказов'], items.map(i => [i.name, i.value]));
+  }
 }
 
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  TAB = b.dataset.tab;
+  try { localStorage.setItem('pchela_an_tab', TAB); } catch (e2) {}
+  render();
+});
 document.querySelectorAll('[data-table]').forEach(b => b.addEventListener('click', () => {
   const t = $(b.dataset.table); t.hidden = !t.hidden; b.textContent = t.hidden ? 'Таблицей' : 'Скрыть таблицу';
 }));

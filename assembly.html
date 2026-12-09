@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Сборка — Пчела</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="work.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="stages.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('pchela_theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<header>
+  <div><h1>🔩 Сборка</h1><div class="sub">сборка и упаковка: затраченное время и сумма</div></div>
+  <span class="sp"></span>
+  <nav class="nav" id="nav"></nav>
+</header>
+<main>
+  <div id="loading" class="empty">Загрузка…</div>
+  <div id="content" hidden>
+    <section class="rates" id="ratesBox"></section>
+    <section class="tiles" id="tiles"></section>
+    <div class="tools">
+      <input type="search" id="fSearch" placeholder="Поиск по заказу или примечанию…">
+      <select id="fCust"><option value="">Все заказчики</option></select>
+      <span class="years" id="years"></span>
+      <label title="Чтобы вписать часы сборки в заказ, которого пока нет в списке"><input type="checkbox" id="fAll"> показать все заказы</label>
+      <span class="sp"></span>
+      <span class="shown" id="shown"></span>
+      <span class="save-state" id="saveState"></span>
+      <button id="foldBtn" onclick="foldAll()">Свернуть месяцы</button>
+      <button class="primary" onclick="openNew()">+ Новый заказ</button>
+    </div>
+    <div class="card" id="tableCard">
+      <table>
+        <thead><tr>
+          <th>№</th><th>Дата поступления чертежей</th><th>Заказчик</th><th>Наименование заказа</th>
+          <th class="r">Сборка, ч</th><th class="r">Упаковка, ч</th><th class="r">Всего, ч</th><th class="r">Сумма, ₽</th>
+          <th class="c">Сборка готова</th><th class="c">Упаковка готова</th><th>Примечание</th>
+        </tr></thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+    <p class="note">Сумма = (часы сборки + часы упаковки) × цена нормочаса сборки года поступления чертежей. Галочки «готова» — для страницы «Общая» (столбцы «Слесарка / Сборка» и «Упаковка»).
+      В списке — заказы с вписанными часами и незакрытые заказы, где сборка / упаковка есть в маршруте деталей на «Токарке». Остальные — по галочке «показать все заказы».</p>
+  </div>
+</main>
+
+<div class="modal-bg" id="newBg">
+  <div class="modal">
+    <h2>Новый заказ</h2>
+    <div class="hint">Заказ появится на всех страницах: в «Общей», «Токарке» и здесь.</div>
+    <label>Заказчик</label><input id="nCust" list="custList" placeholder="Интех">
+    <label>Наименование заказа</label><input id="nName" placeholder="Сборка …">
+    <label>Дата поступления чертежей</label><input id="nDate" type="date">
+    <label>План отгрузки (срок)</label><input id="nDue" type="date">
+    <div class="err" id="nErr"></div>
+    <div class="btns"><button onclick="$('newBg').classList.remove('open')">Отмена</button><button class="primary" onclick="createOrder()">Создать</button></div>
+  </div>
+</div>
+<datalist id="custList"></datalist>
+
+<script>
+let orders = [], WORK = new Map(), rates = {}, yearSel = null, groupState = {}, lastLoad = 0;
+try { groupState = JSON.parse(localStorage.getItem('pchela_asm_groups') || '{}'); } catch (e) {}
+const work = id => { if (!WORK.has(id)) WORK.set(id, { mill: [], asm: {} }); const w = WORK.get(id); if (!w.asm || typeof w.asm !== 'object') w.asm = {}; return w; };
+const hasAsmOps = o => (o.parts || []).some(p => p.type === 'assembly' || (p.ops || []).some(x => /сборк|упаков/i.test(x)));
+const hasAsmData = w => !!(w && w.asm && (numV(w.asm.asmH) || numV(w.asm.packH) || w.asm.asmDone || w.asm.packDone || w.asm.note));
+const canEditRates = () => STAFF;
+
+/* ---------- Сохранение (по заказу, с задержкой) ---------- */
+const timers = new Map(); let inFlight = 0, saveErr = false;
+function pendingWork() { return timers.size + inFlight > 0; }
+function setState() {
+  const el = $('saveState');
+  if (saveErr) { el.className = 'save-state err'; el.textContent = '⚠ Не сохранилось — проверьте интернет'; return; }
+  el.className = 'save-state';
+  el.textContent = pendingWork() ? 'Сохраняю…' : 'Сохранено ✓';
+}
+function saveWork(id) {
+  clearTimeout(timers.get(id));
+  timers.set(id, setTimeout(async () => {
+    timers.delete(id); inFlight++; setState();
+    try {
+      await withRetry(async () => {
+        const { error } = await sb.from('order_work').upsert({ order_id: id, asm: work(id).asm }, { onConflict: 'order_id' });
+        if (error) throw error;
+      });
+      saveErr = false;
+    } catch (e) { saveErr = true; console.error(e); }
+    inFlight--; setState();
+  }, 500));
+  setState();
+}
+async function saveRates() {
+  try {
+    const { error } = await sb.from('settings').upsert({ key: 'asm_rates', value: rates });
+    if (error) throw error;
+    saveErr = false;
+  } catch (e) { saveErr = true; }
+  setState();
+}
+
+/* ---------- Отрисовка ---------- */
+function yearsList() {
+  const ys = new Set(orders.map(o => (o.drawDate || '').slice(0, 4)).filter(Boolean));
+  ys.add(String(new Date().getFullYear()));
+  return [...ys].sort();
+}
+function renderRates() {
+  const ys = yearsList();
+  $('ratesBox').innerHTML = '<b>Цена нормочаса сборки, ₽/ч:</b>' + ys.map(y =>
+    `<label>${y} <input class="numi" data-y="${y}" value="${rates[y] ?? ''}" ${canEditRates() ? '' : 'readonly'} placeholder="0"></label>`).join('')
+    + `<span class="hint">${canEditRates() ? 'Сумма = (сборка + упаковка, ч) × цена нормочаса года поступления чертежей' : 'Цену меняет администратор или токарь'}</span>`;
+  $('ratesBox').querySelectorAll('input').forEach(i => i.addEventListener('change', () => {
+    const v = i.value.trim().replace(',', '.');
+    if (v === '') delete rates[i.dataset.y]; else rates[i.dataset.y] = numV(v);
+    saveRates(); render();
+  }));
+}
+function listed() {
+  const q = $('fSearch').value.trim().toLowerCase(), c = $('fCust').value, all = $('fAll').checked;
+  return orders.filter(o => {
+    const w = WORK.get(o.id);
+    // по умолчанию: заказы с вписанными часами + незакрытые, где сборка/упаковка есть в маршруте деталей
+    if (!all && !hasAsmData(w) && !(hasAsmOps(o) && !SHIPPED.includes(o.status))) return false;
+    if (c && o.customer !== c) return false;
+    if (yearSel && !(o.drawDate || '').startsWith(yearSel)) return false;
+    if (q && !`${o.part} ${o.customer || ''} ${(w && w.asm && w.asm.note) || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a, b) => (a.drawDate || '').localeCompare(b.drawDate || '') || a.id - b.id);
+}
+let shownLatest = null; // по умолчанию открыт последний месяц из тех, что в списке
+const latestKey = () => shownLatest;
+const isOpen = (k, latest) => k in groupState ? groupState[k] : k === latest;
+
+function orderRow(o, n) {
+  const w = WORK.get(o.id), a = (w && w.asm) || {}, id = o.id, at = `data-o="${id}"`;
+  let route = '';
+  if (hasAsmOps(o)) {
+    const s1 = stageState(o, STAGES[3], false), s2 = stageState(o, STAGES[4], false);
+    const bits = [];
+    if (s1.need) bits.push(`слесарка/сборка ${s1.done}/${s1.total}`);
+    if (s2.need) bits.push(`упаковка ${s2.done}/${s2.total}`);
+    route = `<span class="route">по маршрутам деталей: ${bits.join(', ')}</span>`;
+  }
+  return `<tr class="oh${a.asmDone && (a.packDone || !numV(a.packH)) ? ' fin' : ''}">
+    <td class="n">${n}</td><td class="d">${fmtD(o.drawDate) || '—'}</td><td>${esc(o.customer || '')}</td>
+    <td class="name">${esc(o.part || 'без названия')}${route}</td>
+    <td class="r"><input class="numi w-s" ${at} data-f="asmH" value="${esc(a.asmH ?? '')}" inputmode="decimal"></td>
+    <td class="r"><input class="numi w-s" ${at} data-f="packH" value="${esc(a.packH ?? '')}" inputmode="decimal"></td>
+    <td class="num" id="ht-${id}">${asmHours(w) ? num2(asmHours(w)) : ''}</td>
+    <td class="num" id="hs-${id}"><b>${asmHours(w) ? money(asmSum(o, w, rates)) : ''}</b></td>
+    <td class="c"><input type="checkbox" ${at} data-f="asmDone" ${a.asmDone ? 'checked' : ''} title="Сборка выполнена"></td>
+    <td class="c"><input type="checkbox" ${at} data-f="packDone" ${a.packDone ? 'checked' : ''} title="Упаковка выполнена"></td>
+    <td><input ${at} data-f="note" value="${esc(a.note || '')}" placeholder=""></td></tr>`;
+}
+function render() {
+  renderRates();
+  const rows = listed();
+  const withH = rows.filter(o => asmHours(WORK.get(o.id)));
+  const sumH = f => withH.reduce((s, o) => s + numV(WORK.get(o.id).asm[f]), 0);
+  $('tiles').innerHTML = [
+    ['Заказов в списке', rows.length],
+    ['Часов сборки', num2(sumH('asmH'))],
+    ['Часов упаковки', num2(sumH('packH'))],
+    ['Всего часов', num2(sumH('asmH') + sumH('packH'))],
+    ['Сумма', money(withH.reduce((s, o) => s + asmSum(o, WORK.get(o.id), rates), 0)) + ' ₽'],
+  ].map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="num">${v}</div></div>`).join('');
+  $('years').innerHTML = yearsList().map(y => `<button class="${y === yearSel ? 'on' : ''}" onclick="setYear('${y}')">${y}</button>`).join('');
+  const fActive = !!($('fSearch').value.trim() || $('fCust').value || yearSel);
+  $('shown').innerHTML = `В списке: <b>${rows.length}</b>`;
+  const by = new Map();
+  rows.forEach(o => { const k = (o.drawDate || '').slice(0, 7) || 'none'; if (!by.has(k)) by.set(k, []); by.get(k).push(o); });
+  const keys = [...by.keys()].filter(k => k !== 'none').sort().concat(by.has('none') ? ['none'] : []);
+  const latest = shownLatest = keys.filter(k => k !== 'none').pop() || null;
+  let n = 0;
+  $('body').innerHTML = keys.map(k => {
+    const list = by.get(k), open = fActive || isOpen(k, latest);
+    const label = k === 'none' ? 'Без даты' : `${MONTHS_FULL[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
+    const h = list.reduce((a, o) => a + asmHours(WORK.get(o.id)), 0);
+    const s = list.reduce((a, o) => a + asmSum(o, WORK.get(o.id), rates), 0);
+    const head = `<tr class="grp" onclick="toggleGroup('${k}')"><td colspan="11"><span class="arr">${open ? '▾' : '▸'}</span>${label}`
+      + `<span class="meta">${list.length} ${plural(list.length, 'заказ', 'заказа', 'заказов')} · ${num2(h)} ч · ${money(s)} ₽</span></td></tr>`;
+    return head + (open ? list.map(o => orderRow(o, ++n)).join('') : (n += list.length, ''));
+  }).join('') || `<tr><td colspan="11" class="empty">${$('fAll').checked ? 'Заказов нет' : 'Пока нет заказов со сборкой. Отметьте «показать все заказы» и впишите часы в нужный заказ — или создайте новый заказ.'}</td></tr>`;
+  $('foldBtn').textContent = keys.some(k => isOpen(k, latest)) ? 'Свернуть месяцы' : 'Развернуть месяцы';
+  $('custList').innerHTML = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort().map(c => `<option value="${esc(c)}">`).join('');
+}
+function refreshOrder(id) {
+  const o = orders.find(x => x.id === id), w = WORK.get(id); if (!o) return;
+  if ($(`ht-${id}`)) { $(`ht-${id}`).textContent = asmHours(w) ? num2(asmHours(w)) : ''; $(`hs-${id}`).innerHTML = `<b>${asmHours(w) ? money(asmSum(o, w, rates)) : ''}</b>`; }
+}
+
+/* ---------- Правка ---------- */
+$('body').addEventListener('change', e => {
+  const el = e.target, id = +el.dataset.o, f = el.dataset.f;
+  if (!f || !id) return;
+  const a = work(id).asm;
+  if (f === 'asmDone' || f === 'packDone') {
+    a[f] = el.checked; a[f === 'asmDone' ? 'asmAt' : 'packAt'] = el.checked ? todayIso() : null;
+  } else if (f === 'asmH' || f === 'packH') {
+    const v = el.value.trim().replace(',', '.');
+    a[f] = v === '' ? '' : (isFinite(+v) ? +v : v);
+  } else a[f] = el.value.trim();
+  refreshOrder(id);
+  saveWork(id);
+  rerenderLater = true; // итоги месяца и плитки пересчитаются, когда курсор уйдёт из таблицы
+});
+function addPos(id) {
+  render();
+  const inp = document.querySelector(`input[data-o="${id}"][data-f="asmH"]`);
+  if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus(); }
+}
+
+/* ---------- Новый заказ ---------- */
+function openNew() {
+  ['nCust', 'nName', 'nDue'].forEach(i => { $(i).value = ''; });
+  $('nDate').value = todayIso(); $('nErr').textContent = '';
+  $('newBg').classList.add('open'); $('nCust').focus();
+}
+async function createOrder() {
+  const name = $('nName').value.trim();
+  if (!name) { $('nErr').textContent = 'Укажите наименование'; return; }
+  const used = new Set(orders.map(o => o.id));
+  let id = Date.now(); while (used.has(id)) id++;
+  const o = { id, customer: $('nCust').value.trim(), part: name, drawDate: $('nDate').value || todayIso(), qty: 1,
+              due: $('nDue').value || '', parts: [], status: 'В работе', notes: '' };
+  try {
+    const { error } = await sb.from('orders').insert({ id, data: o });
+    if (error) throw error;
+  } catch (e) { $('nErr').textContent = 'Не получилось: ' + errText(e); return; }
+  orders.push(o);
+  $('newBg').classList.remove('open');
+  $('fSearch').value = ''; $('fCust').value = ''; yearSel = null; // чтобы новый заказ точно был виден
+  groupState[o.drawDate.slice(0, 7)] = true; saveGroups();
+  work(id).asm = { asmH: '', packH: '', note: '' };
+  $('fAll').checked = true;
+  addPos(id);
+}
+
+/* ---------- Группы, фильтры ---------- */
+function toggleGroup(k) { groupState[k] = !isOpen(k, latestKey()); saveGroups(); render(); }
+function foldAll() {
+  const keys = [...new Set(orders.map(o => (o.drawDate || '').slice(0, 7) || 'none'))], latest = latestKey();
+  const any = keys.some(k => isOpen(k, latest));
+  keys.forEach(k => { groupState[k] = !any; });
+  saveGroups(); render();
+}
+function saveGroups() { try { localStorage.setItem('pchela_asm_groups', JSON.stringify(groupState)); } catch (e) {} }
+function setYear(y) { yearSel = yearSel === y ? null : y; render(); }
+function fillCustomers() {
+  const cur = $('fCust').value;
+  const cs = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+  $('fCust').innerHTML = '<option value="">Все заказчики</option>' + cs.map(c => `<option ${c === cur ? 'selected' : ''} value="${esc(c)}">${esc(c)}</option>`).join('');
+}
+['fSearch', 'fCust', 'fAll'].forEach(id => $(id).addEventListener('input', render));
+
+/* ---------- Синхронизация с другими ---------- */
+let rerenderLater = false;
+const editing = () => document.activeElement && $('body').contains(document.activeElement);
+function startRealtime() {
+  sb.channel('pchela-work-asm')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'order_work' }, ev => {
+      const r = ev.new && ev.new.order_id ? ev.new : null;
+      if (!r) { if (ev.old && ev.old.order_id) WORK.delete(ev.old.order_id); }
+      else {
+        if (r.updated_by === ME.id || timers.has(r.order_id)) return; // своё эхо или наша правка ещё не ушла
+        WORK.set(r.order_id, { mill: Array.isArray(r.mill) ? r.mill : [], asm: r.asm || {} });
+      }
+      if (editing()) rerenderLater = true; else render();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, ev => {
+      if (ev.new && ev.new.key === 'asm_rates' && !editing()) { rates = ev.new.value || {}; render(); }
+    })
+    .subscribe();
+}
+$('body').addEventListener('focusout', () => setTimeout(() => { if (rerenderLater && !editing()) { rerenderLater = false; render(); } }, 50));
+async function refresh() {
+  if (!ME || document.hidden || pendingWork()) return;
+  lastLoad = Date.now();
+  try {
+    orders = await loadOrdersList(orders);
+    const w = await loadWork();
+    if (pendingWork()) return;
+    WORK = w;
+    fillCustomers();
+    if (editing()) rerenderLater = true; else render();
+  } catch (e) {}
+}
+window.addEventListener('focus', () => { if (Date.now() - lastLoad > 30000) refresh(); });
+setInterval(refresh, 120000);
+window.addEventListener('beforeunload', e => { if (pendingWork()) { e.preventDefault(); e.returnValue = ''; } });
+function onCachePaint(list) { orders = list; }
+
+guardPage(['admin', 'worker', 'miller']).then(async ok => {
+  if (!ok) return;
+  if (!STAFF) document.getElementById('tableCard').classList.remove('ro');
+  [orders, WORK, rates] = await Promise.all([loadOrdersList([]), loadWork(), loadSetting('asm_rates')]);
+  lastLoad = Date.now();
+  fillCustomers();
+  $('loading').hidden = true; $('content').hidden = false;
+  render(); setState();
+  startRealtime();
+}).catch(e => {
+  $('loading').innerHTML = `Не удалось загрузить: ${esc(errText(e))}<br><br><button onclick="location.reload()">Повторить</button>`;
+});
+</script>
+</body>
+</html>

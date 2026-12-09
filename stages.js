@@ -1,24 +1,31 @@
 // =====================================================================
-//  «Пчела» — участки (Токарка, Фрезерка, Слесарка/Сборка, Упаковка).
-//  Готовность участка считается по маршрутам деталей заказа:
-//  участок готов, когда все детали, у которых он есть в маршруте, его прошли.
-//  Общий файл для страниц «Токарка» (app.html) и «Общая» (overview.html).
+//  «Пчела» — участки: Токарка, Фрезерка (после токарки), Фрезерка (пластин),
+//  Слесарка/Сборка, Упаковка.
+//  Готовность считается сама:
+//   • по маршрутам деталей на странице «Токарка» — участок готов, когда все детали его прошли;
+//   • по странице «Фрезерка» — позиции, отмеченные «готово» (пластины);
+//   • по странице «Сборка» — галочки «сборка готова» / «упаковка готова».
+//  Общий файл для страниц Токарка, Общая, Фрезерка, Сборка.
 // =====================================================================
 const STAGES = [
-  { key: 'turn', name: 'Токарка',           re: /токар/i },
-  { key: 'mill', name: 'Фрезерка',          re: /фрез/i },
-  { key: 'fit',  name: 'Слесарка / Сборка', re: /слесар|сборк/i, asm: true },
-  { key: 'pack', name: 'Упаковка',          re: /упаков/i },
+  { key: 'turn',  name: 'Токарка',                  re: /токар/i },
+  { key: 'mill',  name: 'Фрезерка (после токарки)', re: /фрез/i },
+  { key: 'plate', name: 'Фрезерка (пластин)',       work: 'plate' },
+  { key: 'fit',   name: 'Слесарка / Сборка',        re: /слесар|сборк/i, asm: true, work: 'asm' },
+  { key: 'pack',  name: 'Упаковка',                 re: /упаков/i, work: 'pack' },
 ];
 const SHIPPED = ['Отгружено', 'Оплачено'];
+const numV = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
 
-/* Состояние участка у заказа: { need, total, done, started } */
-function stageState(o, st) {
-  let total = 0, done = 0, started = 0;
-  (o.parts || []).forEach(p => {
+/* Состояние участка у заказа: { need, total, done, started, opsTotal, workAts }
+   withWork=false — только маршруты деталей (для отметок дат на странице «Токарка») */
+function stageState(o, st, withWork = true) {
+  let total = 0, done = 0, started = 0, opsTotal = 0;
+  const workAts = [];
+  if (st.re) (o.parts || []).forEach(p => {
     if (p.type === 'assembly') {
       if (!st.asm) return;
-      total++;
+      total++; opsTotal++;
       if (p.asmDone) { done++; started++; }
       return;
     }
@@ -26,16 +33,40 @@ function stageState(o, st) {
     let first = -1, last = -1;
     ops.forEach((op, i) => { if (st.re.test(op)) { if (first < 0) first = i; last = i; } });
     if (first < 0) return;
-    total++;
+    total++; opsTotal++;
     const cur = +p.curIdx || 0;
     if (cur > last) done++;
     if (cur >= first) started++;
   });
+  const w = withWork && o._w;
+  if (w && st.work === 'plate') {
+    (Array.isArray(w.mill) ? w.mill : []).forEach(m => {
+      total++;
+      if (m && m.done) { done++; started++; workAts.push(m.doneAt || ''); }
+    });
+  }
+  if (w && w.asm && (st.work === 'asm' || st.work === 'pack')) {
+    const a = w.asm, isAsm = st.work === 'asm';
+    const hours = numV(isAsm ? a.asmH : a.packH), fin = !!(isAsm ? a.asmDone : a.packDone);
+    if (hours > 0 || fin) {
+      total++;
+      if (fin) { done++; started++; workAts.push((isAsm ? a.asmAt : a.packAt) || ''); }
+      else if (hours > 0) started++;
+    }
+  }
   if (SHIPPED.includes(o.status)) done = total; // отгруженный заказ изготовлен целиком
-  return { need: total > 0, total, done, started: started > 0 };
+  return { need: total > 0, total, done, started: started > 0, opsTotal, workAts };
 }
 
-/* Запомнить даты: когда участок стал готов и когда заказ отгрузили.
+/* Дата готовности участка: самая поздняя из известных ('' — если неизвестна) */
+function stageDate(o, st, s) {
+  const ds = [...s.workAts];
+  if (s.opsTotal) ds.push((o.stageAt || {})[st.key] || '');
+  const known = ds.filter(Boolean).sort();
+  return known.length ? known[known.length - 1] : '';
+}
+
+/* Запомнить даты: когда участок (по маршрутам деталей) стал готов и когда заказ отгрузили.
    Для заказов, которые были готовы ещё до этой версии сайта, дата неизвестна — пишем ''.
    Возвращает true, если что-то поменялось. */
 function stampStages(o, today) {
@@ -43,7 +74,8 @@ function stampStages(o, today) {
   const init = !o.stageAt || typeof o.stageAt !== 'object';
   if (init) o.stageAt = {};
   STAGES.forEach(st => {
-    const s = stageState(o, st);
+    if (!st.re) return;
+    const s = stageState(o, st, false);
     const complete = s.need && s.done === s.total;
     if (complete && !(st.key in o.stageAt)) o.stageAt[st.key] = init ? '' : today;
     if (!complete && st.key in o.stageAt) delete o.stageAt[st.key];
@@ -52,3 +84,19 @@ function stampStages(o, today) {
   else delete o.shippedAt;
   return JSON.stringify([o.stageAt, o.shippedAt]) !== before;
 }
+
+/* ---------- Деньги фрезерки и сборки ---------- */
+/* Ставка года: rates = {2026: 150, …}; если на год нет — ставка текущего года */
+function rateOfYear(rates, iso) {
+  const m = /^(\d{4})/.exec(iso || ''), y = m ? m[1] : String(new Date().getFullYear());
+  if (rates && rates[y] !== undefined && rates[y] !== '') return numV(rates[y]);
+  return numV(rates && rates[new Date().getFullYear()]);
+}
+/* Фрезерка: сумма позиции = погонный метраж × цена метра года */
+function millPosSum(o, m, millRates) { return numV(m.len) * rateOfYear(millRates, o.drawDate); }
+function millSum(o, w, millRates) { return ((w && w.mill) || []).reduce((s, m) => s + millPosSum(o, m, millRates), 0); }
+function millLen(w) { return ((w && w.mill) || []).reduce((s, m) => s + numV(m.len), 0); }
+function millQty(w) { return ((w && w.mill) || []).reduce((s, m) => s + (numV(m.qty) || 0), 0); }
+/* Сборка: сумма = (часы сборки + часы упаковки) × цена нормочаса сборки года */
+function asmHours(w) { const a = (w && w.asm) || {}; return numV(a.asmH) + numV(a.packH); }
+function asmSum(o, w, asmRates) { return asmHours(w) * rateOfYear(asmRates, o.drawDate); }
