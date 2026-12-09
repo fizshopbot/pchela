@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="stages.js"></script>
 <style>
   :root {
     --bg: #f2f7fb; --card: #ffffff; --text: #1e293b; --muted: #5b6b80; /* было #94a3b8 — слишком бледно на белом */
@@ -394,7 +395,7 @@ document.addEventListener('DOMContentLoaded', function () {
     </svg>
     <div>
       <h1>Пче<em>ла</em></h1>
-      <div class="sub">диспетчеризация металлообрабатывающего производства</div>
+      <div class="sub">токарные работы · диспетчеризация производства</div>
     </div>
   </div>
 
@@ -456,6 +457,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <span class="tb-sp"></span>
     <div class="user-box">
       <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
+      <a href="overview.html" class="rw">🗂 Общая</a>
       <a href="calendar.html" class="rw">📅 Сроки</a>
       <a href="analytics.html" class="rw">📊 Аналитика</a>
       <a href="documents.html" class="rw">📁 Документы</a>
@@ -702,7 +704,7 @@ let syncChain = Promise.resolve();
 let pendingSaves = 0;
 let retryTimer = null;
 
-const ROLE_NAMES = { admin: 'Администратор', worker: 'Рабочий', customer: 'Заказчик' };
+const ROLE_NAMES = { admin: 'Администратор', worker: 'Токарь', miller: 'Фрезеровщик', customer: 'Заказчик' };
 function errText(e) { return (e && (e.message || e.error_description)) || String(e); }
 /* Вошёл ли человек полностью (пароль + код из письма). Нет — на страницу входа */
 async function requireLogin() {
@@ -807,6 +809,8 @@ async function load() {
   RO = ME.role === 'customer';
   applyRole();
   if (ME.mustChange) { showPasswordModal(true); throw new Error('Сначала смените временный пароль'); }
+  // Заказчик и фрезеровщик работают со страницей «Общая»
+  if (ME.role === 'customer' || ME.role === 'miller') { REDIRECTING = true; location.replace('overview.html'); throw new Error('→ Общая'); }
   let list = [];
   if (RO) {
     // Заказчик получает только свои заказы и без внутренних цен — это делает база
@@ -885,6 +889,10 @@ function diffForServer() {
 }
 function save() {
   if (RO || !ME) return;
+  // даты готовности участков и отгрузки — для страницы «Общая»
+  const today = new Date(), p2 = n => String(n).padStart(2, '0');
+  const todayIso = `${today.getFullYear()}-${p2(today.getMonth() + 1)}-${p2(today.getDate())}`;
+  orders.forEach(o => stampStages(o, todayIso));
   const d = diffForServer();
   if (d.empty) return;
   const body = { upsert: d.up.map(o => JSON.parse(orderKey(o))), delete: d.del, removeFiles: [] };
@@ -1061,7 +1069,7 @@ async function logout() {
   await sb.auth.signOut({ scope: 'local' });
   location.href = 'index.html';
 }
-let pwForced = false;
+let pwForced = false, REDIRECTING = false;
 function showPasswordModal(forced) {
   pwForced = !!forced;
   ['pwNew', 'pwNew2'].forEach(id => document.getElementById(id).value = '');
@@ -1408,7 +1416,7 @@ function render() {
     // Как группировка строк в Excel: заголовок месяца → его заказы, клик сворачивает/разворачивает
     const byYm = new Map();
     rows.forEach(o => { const k = (o.drawDate || '').slice(0, 7) || 'none'; if (!byYm.has(k)) byYm.set(k, []); byYm.get(k).push(o); });
-    let keys = [...byYm.keys()].sort().reverse(); // свежие месяцы сверху
+    let keys = [...byYm.keys()].sort(); // январь → декабрь, как в Excel
     keys = keys.filter(k => k !== 'none').concat(byYm.has('none') ? ['none'] : []);
     const latest = [...byYm.keys()].filter(k => k !== 'none').sort().pop();
     let n = 0;
@@ -2474,6 +2482,7 @@ setInterval(() => { if (!RO && rtStatus !== 'SUBSCRIBED') refreshFromServer(); }
 setInterval(() => { if (RO) refreshFromServer(); }, 60000);
 load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswordModal(true); startRealtime(); focusOrderFromHash(); })
   .catch(e => {
+    if (REDIRECTING) return;
     if (orders.length) { // показаны заказы из памяти — сайт работает, просто нет связи
       render();
       setSaveState('err', null, '⚠ Нет связи с сервером — показаны заказы с прошлого раза. Проверьте интернет.');

@@ -29,6 +29,8 @@
   .role { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
   .role.admin { background: #fee2e2; color: #991b1b; } .role.worker { background: var(--blue-soft); color: var(--blue-dark); }
   .role.customer { background: #dcfce7; color: #166534; }
+  .role.miller { background: #fef3c7; color: #92400e; }
+  html[data-theme="dark"] .role.miller { background: #422006; color: #fde68a; }
   button { padding: 8px 14px; border: 1px solid transparent; border-radius: 8px; background: var(--blue-dark); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
   button.secondary { background: var(--card); color: var(--text); border-color: var(--border); }
   button.danger { background: var(--card); color: var(--danger); border-color: #fecaca; }
@@ -123,8 +125,9 @@ document.addEventListener('DOMContentLoaded', function () {
       <div class="row"><label>Имя</label><input id="fName" placeholder="Иванов Иван"></div>
       <div class="row full"><label>Роль</label>
         <select id="fRole" onchange="onRole()">
-          <option value="worker">Рабочий — всё, кроме управления пользователями</option>
-          <option value="customer">Заказчик — видит только свои заказы</option>
+          <option value="worker">Токарь — все страницы (Общая, Токарка, Фрезерка, Сборка), кроме пользователей</option>
+          <option value="miller">Фрезеровщик — Общая (статусы заказов); Фрезерка и Сборка — скоро</option>
+          <option value="customer">Заказчик — страница «Общая», только статусы своих заказов</option>
           <option value="admin">Администратор — всё + добавляет пользователей</option>
         </select>
       </div>
@@ -159,7 +162,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <datalist id="custList"></datalist>
 
 <script>
-const ROLE = { admin: 'Администратор', worker: 'Рабочий', customer: 'Заказчик' };
+const ROLE = { admin: 'Администратор', worker: 'Токарь', miller: 'Фрезеровщик', customer: 'Заказчик' };
 const EV = { login_ok: 'Вход', password_changed: 'Смена пароля', password_reset: 'Выдан новый пароль',
   user_created: 'Пользователь создан', user_updated: 'Пользователь изменён', user_deleted: 'Пользователь удалён',
   order_deleted: 'Удалён заказ', document_added: 'Загружен документ', document_deleted: 'Удалён документ' };
