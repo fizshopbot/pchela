@@ -460,7 +460,6 @@ document.addEventListener('DOMContentLoaded', function () {
       <a href="overview.html" class="rw">🗂 Общая</a>
       <a href="milling.html" class="rw">🛠 Фрезерка</a>
       <a href="assembly.html" class="rw">🔩 Сборка</a>
-      <a href="calendar.html" class="rw">📅 Сроки</a>
       <a href="analytics.html" class="rw">📊 Аналитика</a>
       <a href="documents.html" class="rw">📁 Документы</a>
       <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
@@ -1420,11 +1419,12 @@ function render() {
     rows.forEach(o => { const k = (o.drawDate || '').slice(0, 7) || 'none'; if (!byYm.has(k)) byYm.set(k, []); byYm.get(k).push(o); });
     let keys = [...byYm.keys()].sort(); // январь → декабрь, как в Excel
     keys = keys.filter(k => k !== 'none').concat(byYm.has('none') ? ['none'] : []);
-    const latest = [...byYm.keys()].filter(k => k !== 'none').sort().pop();
+    const latest = shownLatest = keys.filter(k => k !== 'none').pop() || null; // по умолчанию открыт последний из показанных месяцев
+    shownKeys = keys;
     let n = 0;
     document.getElementById('ordersBody').innerHTML = keys.map(k => {
       const list = byYm.get(k);
-      const open = filtersActive || groupOpen(k, latest);
+      const open = !!q || groupOpen(k, latest); // при поиске по тексту — всё раскрыто, иначе как настроено
       const label = k === 'none' ? 'Без даты' : `${MONTHS_FULL[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
       const sum = list.reduce((a, o) => a + orderSum(o), 0), hrs = list.reduce((a, o) => a + orderTime(o), 0);
       const head = `<tr class="grp" onclick="toggleGroup('${k}')"><td colspan="12"><span class="grp-arrow">${open ? '▾' : '▸'}</span>`
@@ -1449,9 +1449,7 @@ function render() {
   document.getElementById('groupBtn').classList.toggle('on', GROUP);
   document.getElementById('foldBtn').hidden = !GROUP;
   if (GROUP) {
-    const ks = [...new Set(orders.map(o => (o.drawDate || '').slice(0, 7) || 'none'))];
-    const lt = ks.filter(k => k !== 'none').sort().pop();
-    document.getElementById('foldBtn').textContent = ks.some(k => groupOpen(k, lt)) ? 'Свернуть месяцы' : 'Развернуть месяцы';
+    document.getElementById('foldBtn').textContent = shownKeys.some(k => groupOpen(k, shownLatest)) ? 'Свернуть месяцы' : 'Развернуть месяцы';
   }
   fitSpecRows();
   renderCalendar();
@@ -1471,16 +1469,16 @@ function plural(n, one, few, many) {
 }
 function groupOpen(k, latest) { return k in groupState ? groupState[k] : k === latest; }
 function saveGroups() { try { localStorage.setItem('pchela_groups', JSON.stringify(groupState)); } catch (e) {} }
+let shownKeys = [], shownLatest = null;
 function toggleGroup(k) {
-  const latest = orders.map(o => (o.drawDate || '').slice(0, 7)).filter(Boolean).sort().pop();
-  groupState[k] = !groupOpen(k, latest);
+  groupState[k] = !groupOpen(k, shownLatest);
   saveGroups(); render();
 }
 function foldAllGroups() {
-  const keys = [...new Set(orders.map(o => (o.drawDate || '').slice(0, 7) || 'none'))];
-  const latest = keys.filter(k => k !== 'none').sort().pop();
-  const anyOpen = keys.some(k => groupOpen(k, latest));
-  keys.forEach(k => { groupState[k] = !anyOpen; });
+  // сворачиваем/разворачиваем то, что сейчас на экране (с учётом выбранного года и фильтров)
+  const anyOpen = shownKeys.some(k => groupOpen(k, shownLatest));
+  shownKeys.forEach(k => { groupState[k] = !anyOpen; });
+  if (document.getElementById('search').value.trim()) document.getElementById('search').value = ''; // при поиске всё раскрыто — сбрасываем его
   saveGroups(); render();
 }
 function toggleGrouping() {

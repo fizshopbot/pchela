@@ -51,7 +51,6 @@ function renderNav() {
     ['app.html', '🔧 Токарка', staff],
     ['milling.html', '🛠 Фрезерка', mill],
     ['assembly.html', '🔩 Сборка', mill],
-    ['calendar.html', '📅 Сроки', staff],
     ['analytics.html', '📊 Аналитика', staff],
     ['documents.html', '📁 Документы', staff],
     ['users.html', 'Пользователи', r === 'admin'],

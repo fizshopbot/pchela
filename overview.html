@@ -143,7 +143,6 @@ function toggleTheme() {
     <a href="app.html" class="staff" hidden>🔧 Токарка</a>
     <a href="milling.html" class="mill" hidden>🛠 Фрезерка</a>
     <a href="assembly.html" class="mill" hidden>🔩 Сборка</a>
-    <a href="calendar.html" class="staff" hidden>📅 Сроки</a>
     <a href="analytics.html" class="staff" hidden>📊 Аналитика</a>
     <a href="documents.html" class="staff" hidden>📁 Документы</a>
     <a href="users.html" id="usersBtn" hidden>Пользователи</a>
@@ -351,7 +350,8 @@ function filtered() {
     && (!c || o.customer === c) && (!yearSel || (o.drawDate || '').startsWith(yearSel))
     && (!hide || o.status !== 'Оплачено'));
 }
-const latestKey = () => orders.map(o => (o.drawDate || '').slice(0, 7)).filter(Boolean).sort().pop();
+let shownLatest = null, shownKeys = []; // по умолчанию открыт последний из показанных месяцев
+const latestKey = () => shownLatest;
 const isOpen = (k, latest) => k in groupState ? groupState[k] : k === latest;
 function render() {
   const t = todayIso();
@@ -376,10 +376,11 @@ function render() {
   const by = new Map();
   rows.forEach(o => { const k = (o.drawDate || '').slice(0, 7) || 'none'; if (!by.has(k)) by.set(k, []); by.get(k).push(o); });
   const keys = [...by.keys()].filter(k => k !== 'none').sort().concat(by.has('none') ? ['none'] : []);
-  const latest = latestKey();
+  const latest = shownLatest = keys.filter(k => k !== 'none').pop() || null;
+  shownKeys = keys;
   let n = 0;
   $('body').innerHTML = keys.map(k => {
-    const list = by.get(k), open = fActive || isOpen(k, latest);
+    const list = by.get(k), open = !!$('fSearch').value.trim() || isOpen(k, latest);
     const label = k === 'none' ? 'Без даты' : `${MONTHS_FULL[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
     const shippedN = list.filter(o => SHIPPED.includes(o.status)).length;
     const head = `<tr class="grp" onclick="toggleGroup('${k}')"><td colspan="${cols}"><span class="arr">${open ? '▾' : '▸'}</span>${label}`
@@ -390,9 +391,10 @@ function render() {
 }
 function toggleGroup(k) { groupState[k] = !isOpen(k, latestKey()); saveGroups(); render(); }
 function foldAll() {
-  const keys = [...new Set(orders.map(o => (o.drawDate || '').slice(0, 7) || 'none'))], latest = latestKey();
-  const any = keys.some(k => isOpen(k, latest));
-  keys.forEach(k => { groupState[k] = !any; });
+  // сворачиваем/разворачиваем то, что сейчас на экране (с учётом года и фильтров)
+  const any = shownKeys.some(k => isOpen(k, shownLatest));
+  shownKeys.forEach(k => { groupState[k] = !any; });
+  $('fSearch').value = '';
   saveGroups(); render();
 }
 function saveGroups() { try { localStorage.setItem('pchela_ov_groups', JSON.stringify(groupState)); } catch (e) {} }

@@ -142,7 +142,7 @@ function listed() {
     return true;
   }).sort((a, b) => (a.drawDate || '').localeCompare(b.drawDate || '') || a.id - b.id);
 }
-let shownLatest = null; // по умолчанию открыт последний месяц из тех, что в списке
+let shownLatest = null, shownKeys = []; // по умолчанию открыт последний месяц из тех, что в списке
 const latestKey = () => shownLatest;
 const isOpen = (k, latest) => k in groupState ? groupState[k] : k === latest;
 
@@ -186,9 +186,10 @@ function render() {
   rows.forEach(o => { const k = (o.drawDate || '').slice(0, 7) || 'none'; if (!by.has(k)) by.set(k, []); by.get(k).push(o); });
   const keys = [...by.keys()].filter(k => k !== 'none').sort().concat(by.has('none') ? ['none'] : []);
   const latest = shownLatest = keys.filter(k => k !== 'none').pop() || null;
+  shownKeys = keys;
   let n = 0;
   $('body').innerHTML = keys.map(k => {
-    const list = by.get(k), open = fActive || isOpen(k, latest);
+    const list = by.get(k), open = !!$('fSearch').value.trim() || isOpen(k, latest);
     const label = k === 'none' ? 'Без даты' : `${MONTHS_FULL[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
     const h = list.reduce((a, o) => a + asmHours(WORK.get(o.id)), 0);
     const s = list.reduce((a, o) => a + asmSum(o, WORK.get(o.id), rates), 0);
@@ -254,9 +255,10 @@ async function createOrder() {
 /* ---------- Группы, фильтры ---------- */
 function toggleGroup(k) { groupState[k] = !isOpen(k, latestKey()); saveGroups(); render(); }
 function foldAll() {
-  const keys = [...new Set(orders.map(o => (o.drawDate || '').slice(0, 7) || 'none'))], latest = latestKey();
-  const any = keys.some(k => isOpen(k, latest));
-  keys.forEach(k => { groupState[k] = !any; });
+  // сворачиваем/разворачиваем то, что сейчас на экране (с учётом года и фильтров)
+  const any = shownKeys.some(k => isOpen(k, shownLatest));
+  shownKeys.forEach(k => { groupState[k] = !any; });
+  $('fSearch').value = '';
   saveGroups(); render();
 }
 function saveGroups() { try { localStorage.setItem('pchela_asm_groups', JSON.stringify(groupState)); } catch (e) {} }
