@@ -10,6 +10,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="stages.js"></script>
+<script src="common.js"></script>
+<link rel="stylesheet" href="header.css">
 <style>
   :root {
     --bg: #f2f7fb; --card: #fff; --text: #1e293b; --muted: #5b6b80; --line: #e2ecf5; --border: #d5e1ec;
@@ -27,24 +29,10 @@
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
   body { background: var(--bg); color: var(--text); }
   [hidden] { display: none !important; }
-  header { background: var(--card); padding: 14px 24px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
-  header h1 { font-size: 24px; color: var(--blue-dark); }
-  header .sub { font-size: 13px; color: var(--muted); }
-  header .sp { flex: 1; }
-  .nav { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .nav a, .nav button { padding: 7px 12px; font-size: 13px; border-radius: 8px; text-decoration: none; }
-  .nav a { background: var(--blue-soft); color: var(--blue-dark); font-weight: 600; }
-  .who { font-size: 14px; white-space: nowrap; } .who span { color: var(--muted); font-size: 13px; }
   button, select, input { padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: var(--card); color: var(--text); }
   button { cursor: pointer; font-weight: 600; }
   button.on { background: var(--blue-soft); color: var(--blue-dark); border-color: var(--blue); }
   main { max-width: 1700px; margin: 16px auto; padding: 0 18px; }
-
-  .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-  .tile { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; }
-  .tile .lbl { font-size: 13px; color: var(--muted); }
-  .tile .num { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
-  .tile.late .num { color: var(--danger); }
 
   .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .tools input[type=search] { min-width: 240px; flex: 0 1 320px; }
@@ -100,8 +88,6 @@
   /* Телефон: каждая строка — карточка */
   @media (max-width: 820px) {
     header { padding: 10px 12px; } main { padding: 0 8px; margin: 10px auto; }
-    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .tile { padding: 10px 12px; } .tile .num { font-size: 21px; }
     .tools input[type=search] { min-width: 0; flex: 1 1 100%; }
     .card { max-height: none; overflow: visible; background: none; border: none; }
     thead { display: none; }
@@ -123,46 +109,52 @@
   if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   document.documentElement.dataset.theme = t;
 })();
-function toggleTheme() {
-  var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = t;
-  try { localStorage.setItem('pchela_theme', t); } catch (e) {}
-  document.getElementById('themeBtn').textContent = t === 'dark' ? '☀️' : '🌙';
-}
 </script>
 </head>
 <body>
-<header>
-  <div>
-    <h1>🗂 Общая</h1>
-    <div class="sub" id="pageSub">статусы заказов по участкам</div>
+<header class="top">
+  <a class="brand" href="overview.html">
+    <svg viewBox="0 0 64 64" aria-label="Логотип Пчела">
+      <defs><clipPath id="beeBody"><ellipse cx="34" cy="38" rx="14" ry="10.5"/></clipPath></defs>
+      <polygon points="32,3 57.1,17.5 57.1,46.5 32,61 6.9,46.5 6.9,17.5" fill="#fbbf24" stroke="#1e293b" stroke-width="3.2" stroke-linejoin="round"/>
+      <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="#fcd34d" opacity=".55"/>
+      <ellipse cx="27.5" cy="23.5" rx="8.5" ry="5.2" fill="#fff" stroke="#1e293b" stroke-width="2" transform="rotate(-38 27.5 23.5)"/>
+      <ellipse cx="39.5" cy="23" rx="8.5" ry="5.2" fill="#fff" stroke="#1e293b" stroke-width="2" transform="rotate(30 39.5 23)"/>
+      <g clip-path="url(#beeBody)">
+        <rect x="18" y="26" width="32" height="25" fill="#1e293b"/>
+        <rect x="28.5" y="26" width="4.2" height="25" fill="#fbbf24"/>
+        <rect x="36.8" y="26" width="4.2" height="25" fill="#fbbf24"/>
+      </g>
+      <ellipse cx="34" cy="38" rx="14" ry="10.5" fill="none" stroke="#1e293b" stroke-width="2"/>
+      <circle cx="17.5" cy="37" r="5.6" fill="#1e293b"/>
+      <circle cx="16" cy="35.6" r="1.3" fill="#fff"/>
+      <path d="M15 31.8 Q12.5 26.5 15.8 24.2 M18.8 31.6 Q19 26.2 22.4 25" stroke="#1e293b" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+      <path d="M47.4 35.6 L53 38 L47.4 40.4 Z" fill="#1e293b"/>
+    </svg>
+    <h1>Пчела</h1>
+  </a>
+  <div class="h-center">
+    <nav class="page-tabs" id="pageTabs"></nav>
+    <section class="tiles" id="tiles"></section>
   </div>
-  <span class="sp"></span>
-  <nav class="nav">
-    <span class="who"><b id="userName">…</b> <span id="userRole"></span></span>
-    <a href="app.html" class="staff" hidden>🔧 Токарка</a>
-    <a href="milling.html" class="mill" hidden>🛠 Фрезерка</a>
-    <a href="assembly.html" class="mill" hidden>🔩 Сборка</a>
-    <a href="analytics.html" class="staff" hidden>📊 Аналитика</a>
-    <a href="documents.html" class="staff" hidden>📁 Документы</a>
-    <a href="users.html" id="usersBtn" hidden>Пользователи</a>
-    <button id="themeBtn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
-    <button onclick="showPw(false)">Пароль</button>
-    <button onclick="logout()">Выйти</button>
-  </nav>
+  <div class="h-right"><div class="user-box" id="userBox"></div></div>
 </header>
 <main>
   <div id="loading" class="empty">Загрузка…</div>
   <div id="content" hidden>
-    <section class="tiles" id="tiles"></section>
     <div class="tools">
       <input type="search" id="fSearch" placeholder="Поиск по названию или примечанию…">
       <select id="fCust" class="staffish"><option value="">Все заказчики</option></select>
       <span class="years" id="years"></span>
       <label><input type="checkbox" id="fHidePaid"> скрыть оплаченные</label>
-      <span class="sp"></span>
       <span class="shown" id="shown"></span>
+    </div>
+    <div class="tools">
       <button id="foldBtn" onclick="foldAll()">Свернуть месяцы</button>
+      <button class="xl-imp" onclick="$('importFile').click()" title="Загрузить заказы из Excel (по шаблону)">Импорт из Excel</button>
+      <button class="xl-exp" onclick="exportXlsx()" title="Скачать то, что сейчас в списке (с учётом года и фильтров)">Экспорт в Excel</button>
+      <button class="xl-imp" onclick="downloadTemplate()">Шаблон импорта</button>
+      <input type="file" id="importFile" accept=".xlsx,.xls" hidden onchange="importXlsx(this)">
     </div>
     <div class="card">
       <table>
@@ -170,7 +162,7 @@ function toggleTheme() {
           <tr class="top"><th class="blank" colspan="4"></th><th colspan="5">Готовность по участкам</th><th class="blank" colspan="4"></th></tr>
           <tr class="sec">
             <th>№</th><th>Дата<br>поступления</th><th class="cust-h">Заказчик</th><th>Наименование заказа</th>
-            <th class="stg">Токарка</th><th class="stg">Фрезерка<br>после токарки</th><th class="stg">Фрезерка<br>пластин</th><th class="stg">Слесарка /<br>Сборка</th><th class="stg">Упаковка</th>
+            <th class="stg">Токарка</th><th class="stg">Фрезерка<br>после токарки</th><th class="stg">Фрезерка<br>пластика</th><th class="stg">Слесарка /<br>Сборка</th><th class="stg">Упаковка</th>
             <th>План отгрузки</th><th>Факт отгрузки</th><th>Оплата</th><th>Примечание</th>
           </tr>
         </thead>
@@ -187,61 +179,19 @@ function toggleTheme() {
   </div>
 </main>
 
-<div class="modal-bg" id="pwBg">
-  <div class="modal">
-    <h2>Смена пароля</h2>
-    <div class="sub" id="pwHint" style="color:var(--muted);font-size:13px"></div>
-    <label>Новый пароль — не короче 8 символов, буквы и цифры</label><input id="pwNew" type="password" autocomplete="new-password">
-    <label>Повторите новый пароль</label><input id="pwNew2" type="password" autocomplete="new-password">
-    <div class="pw-err" id="pwErr"></div>
-    <div class="btns"><button id="pwCancel" onclick="closePw()">Отмена</button><button class="primary" onclick="changePw()">Сохранить</button></div>
-  </div>
-</div>
 
 <script>
-const ROLE_NAMES = { admin: 'Администратор', worker: 'Токарь', miller: 'Фрезеровщик', customer: 'Заказчик' };
-const MONTHS_FULL = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const errText = e => (e && (e.message || e.error_description)) || String(e);
-function plural(n, one, few, many) {
-  const m10 = n % 10, m100 = n % 100;
-  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
-}
-const pad = n => String(n).padStart(2, '0');
-const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-function fmtD(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; }
-
-let ME = null, orders = [], STAFF = false, lastLoad = 0, yearSel = null, groupState = {};
+const pad = pad2;
+let orders = [], lastLoad = 0, yearSel = null, groupState = {};
 try { groupState = JSON.parse(localStorage.getItem('pchela_ov_groups') || '{}'); } catch (e) {}
 
 /* ---------- Вход и загрузка ---------- */
-async function withRetry(fn, tries = 3) {
-  let last;
-  for (let i = 0; i < tries; i++) {
-    try { return await fn(); } catch (e) { last = e; await new Promise(r => setTimeout(r, 900 * (i + 1))); }
-  }
-  throw last;
-}
 async function guard() {
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) { location.href = 'index.html'; return false; }
-  const { data: me, error } = await sb.rpc('my_profile');
-  if (error) throw error;
-  if (!me || !me.verified) { await sb.auth.signOut({ scope: 'local' }); location.href = 'index.html'; return false; }
-  ME = me;
-  STAFF = ['admin', 'worker'].includes(me.role);
-  $('userName').textContent = me.name || me.email;
-  $('userRole').textContent = (ROLE_NAMES[me.role] || '') + (me.role === 'customer' && me.customer ? ' · ' + me.customer : '');
-  document.querySelectorAll('.staff').forEach(a => { a.hidden = !STAFF; });
-  document.querySelectorAll('.mill').forEach(a => { a.hidden = !(STAFF || me.role === 'miller'); });
-  $('usersBtn').hidden = me.role !== 'admin';
+  if (!(await guardPage(['admin', 'worker', 'miller', 'customer']))) return false;
   $('clickHint').hidden = !STAFF;
-  if (me.role === 'customer') {
-    $('pageSub').textContent = 'ваши заказы и ход их изготовления';
-    $('fCust').hidden = true;
-  }
-  if (me.mustChange) showPw(true);
+  document.querySelectorAll('.xl-imp').forEach(b => { b.hidden = !STAFF; });
+  document.querySelectorAll('.xl-exp').forEach(b => { b.hidden = ME.role === 'customer'; });
+  if (ME.role === 'customer') $('fCust').hidden = true;
   return true;
 }
 const cacheKey = () => 'pchela_cache_1_' + ME.id;
@@ -297,7 +247,7 @@ async function loadRpc() {
 /* Работы на участках (Фрезерка, Сборка) — для готовности в столбцах.
    Заказчику они уже пришли вместе с заказами (только отметки «готово»). */
 let WORK = new Map();
-async function loadWork() {
+async function loadWorkOv() {
   const map = new Map();
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb.from('order_work').select('order_id, mill, asm').order('order_id').range(from, from + 999);
@@ -310,7 +260,7 @@ async function loadWork() {
 function attachWork() { if (ME.role !== 'customer') orders.forEach(o => { o._w = WORK.get(o.id) || null; }); }
 async function loadAll() {
   if (STAFF) await loadStaff(); else await loadRpc();
-  if (ME.role !== 'customer') { try { await loadWork(); } catch (e) { /* обновление 8 ещё не поставлено */ } }
+  if (ME.role !== 'customer') { try { await loadWorkOv(); } catch (e) { /* обновление 8 ещё не поставлено */ } }
   attachWork();
   lastLoad = Date.now();
 }
@@ -406,42 +356,73 @@ function fillCustomers() {
 }
 function show() { fillCustomers(); $('loading').hidden = true; $('content').hidden = false; render(); }
 
-/* ---------- Пароль и выход ---------- */
-let pwForced = false;
-function showPw(forced) {
-  pwForced = !!forced;
-  ['pwNew', 'pwNew2'].forEach(id => { $(id).value = ''; });
-  $('pwErr').textContent = '';
-  $('pwCancel').hidden = pwForced;
-  $('pwHint').textContent = pwForced ? 'Вы вошли с временным паролем, который выдал администратор. Придумайте свой — дальше входите с ним.' : '';
-  $('pwBg').classList.add('open');
-  $('pwNew').focus();
+/* ---------- Excel ---------- */
+function stageText(o, st) {
+  const s = stageState(o, st);
+  if (!s.need) return '—';
+  if (s.done === s.total) { const dt = stageDate(o, st, s); return dt ? fmtD(dt) : 'готово'; }
+  return s.started ? `${s.done} / ${s.total} дет.` : 'ожидает';
 }
-function closePw() { if (!pwForced) $('pwBg').classList.remove('open'); }
-async function changePw() {
-  const pw = $('pwNew').value;
-  if (pw !== $('pwNew2').value) { $('pwErr').textContent = 'Новые пароли не совпадают'; return; }
-  if (pw.length < 8 || !/\d/.test(pw) || !/\D/.test(pw)) { $('pwErr').textContent = 'Нужно не короче 8 символов, буквы и цифры'; return; }
+async function exportXlsx() {
+  const head = ['№', 'Дата поступления чертежей', 'Заказчик', 'Наименование заказа', 'Кол-во', ...STAGES.map(st => st.name),
+                'План отгрузки', 'Факт отгрузки', 'Оплата', 'Примечание'];
+  const rows = filtered().sort((a, b) => (a.drawDate || '').localeCompare(b.drawDate || '') || a.id - b.id).map((o, i) => [
+    i + 1, fmtD(o.drawDate), o.customer || '', o.part || '', +o.qty || 1, ...STAGES.map(st => stageText(o, st)),
+    fmtD(o.due), SHIPPED.includes(o.status) ? (fmtD(o.shippedAt) || 'отгружено') : (o.status === 'Готов к отгрузке' ? 'готов к отгрузке' : ''),
+    o.status === 'Оплачено' ? 'оплачено' : o.status === 'Отгружено' ? 'ждёт оплаты' : '', o.notes || '']);
+  try { await saveXlsx(`Общая ${yearSel || 'все годы'}.xlsx`, 'Общая', head, rows, [5, 14, 16, 40, 7, 12, 14, 14, 14, 12, 13, 13, 12, 22]); }
+  catch (e) { alert(errText(e)); }
+}
+const OV_HEAD = ['Дата поступления чертежей', 'Заказчик', 'Наименование заказа', 'Кол-во', 'План отгрузки', 'Факт отгрузки', 'Оплата', 'Примечание'];
+async function downloadTemplate() {
   try {
-    const { error } = await sb.auth.updateUser({ password: pw });
-    if (error) throw new Error(/different from the old/i.test(error.message) ? 'Новый пароль должен отличаться от старого' : error.message);
-    const r = await sb.rpc('password_changed');
-    if (r.error) throw r.error;
-    pwForced = false;
-    $('pwBg').classList.remove('open');
-    alert('Пароль изменён');
-  } catch (e) { $('pwErr').textContent = errText(e); }
+    await saveXlsx('Шаблон импорта — Общая.xlsx', 'Общая', OV_HEAD, [
+      ['06.06.2024', 'Лиан', 'дет лиан этик', 1, '29.07.2024', '28.07.2024', 'оплачено', 'отгружено'],
+      ['07.06.2024', 'Интех', '11-01-Б29Б', 2, '29.07.2024', '', '', ''],
+    ], [14, 16, 40, 7, 14, 14, 11, 22]);
+  } catch (e) { alert(errText(e)); }
 }
-async function logout() {
-  try { await sb.rpc('logout_session'); } catch (e) {}
-  try { Object.keys(localStorage).filter(k => k.startsWith('pchela_cache_')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
-  await sb.auth.signOut({ scope: 'local' });
-  location.href = 'index.html';
+/* Импорт заказов: нет такого заказа (по наименованию и заказчику) — создаётся; есть — обновляются срок, отгрузка, оплата, примечание.
+   Готовность участков здесь не загружается: она считается по страницам Токарка, Фрезерка, Сборка. */
+async function importXlsx(inp) {
+  const file = inp.files[0]; inp.value = '';
+  if (!file) return;
+  let rows;
+  try { rows = await readXlsx(file); } catch (e) { alert(errText(e)); return; }
+  let created = 0, updated = 0, skipped = 0;
+  try {
+    for (const r of rows) {
+      const name = String(col(r, 'наименование')).trim();
+      if (!name) { skipped++; continue; }
+      const cust = String(col(r, 'заказчик')).trim();
+      const due = xDate(col(r, 'план')), fact = xDate(col(r, 'факт')), factRaw = String(col(r, 'факт')).trim();
+      const paid = /оплач/i.test(String(col(r, 'оплат'))) && !/не\s*оплач/i.test(String(col(r, 'оплат')));
+      const note = String(col(r, 'примеч')).trim();
+      const status = paid ? 'Оплачено' : (fact || factRaw) ? 'Отгружено' : null;
+      let o = findOrder(orders, name, cust);
+      if (!o) {
+        const f = { customer: cust, part: name, drawDate: xDate(col(r, 'дата')) || todayIso(), qty: numV(col(r, 'кол')) || 1, due, notes: note };
+        if (status) { f.status = status; f.shippedAt = fact || ''; }
+        await insertOrder(orders, f); created++;
+        continue;
+      }
+      const before = JSON.stringify(o);
+      if (due) o.due = due;
+      if (note) o.notes = note;
+      if (status && !(status === 'Отгружено' && o.status === 'Оплачено')) { o.status = status; if (o.shippedAt === undefined || fact) o.shippedAt = fact || o.shippedAt || ''; }
+      if (JSON.stringify(o) === before) { skipped++; continue; }
+      const { _w, ...data } = o;
+      const { error } = await sb.from('orders').upsert({ id: o.id, data });
+      if (error) throw error;
+      updated++;
+    }
+  } catch (e) { alert('Импорт прервался: ' + errText(e) + `\nУспели: новых ${created}, обновлено ${updated}.`); attachWork(); fillCustomers(); render(); return; }
+  attachWork(); fillCustomers(); render();
+  alert(`Готово: новых заказов — ${created}, обновлено — ${updated}${skipped ? `, без изменений / пустых — ${skipped}` : ''}.`);
 }
 
 /* ---------- Запуск ---------- */
 ['fSearch', 'fCust', 'fHidePaid'].forEach(id => $(id).addEventListener('input', render));
-document.addEventListener('DOMContentLoaded', () => { $('themeBtn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'; });
 function refresh() {
   if (!ME || document.hidden) return;
   lastLoad = Date.now();

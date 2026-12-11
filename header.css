@@ -1,0 +1,76 @@
+/* «Пчела» — общая шапка страниц Общая, Фрезерка, Сборка (как на «Токарке»):
+   логотип · вкладки страниц над статистикой · панель цен · пользователь и кнопки */
+header.top { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.brand svg { width: 72px; height: 72px; flex: none; }
+.brand h1 { font-size: 32px; font-weight: 800; color: var(--blue-dark); letter-spacing: .3px; }
+.h-center { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: 0; }
+.page-tabs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.page-tabs a { padding: 8px 16px; border-radius: 10px; font-size: 14px; font-weight: 700; text-decoration: none; background: var(--blue-soft); color: var(--blue-dark); }
+.page-tabs a:hover { filter: brightness(.96); }
+.page-tabs a.cur { background: var(--blue); color: #fff; }
+.h-center .tiles { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin: 0; }
+.h-center .tile { display: flex; flex-direction: column-reverse; align-items: center; text-align: center; min-width: 100px; padding: 10px 20px;
+                  background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+.h-center .tile .num { font-size: 26px; font-weight: 800; color: var(--blue-dark); font-variant-numeric: tabular-nums; margin: 0; }
+.h-center .tile .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+.h-center .tile.late .num { color: var(--danger); }
+
+/* Панель цен — как «Цена нормочаса» на Токарке: годы столбиком, клик по году — фильтр */
+.rate-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; min-width: 230px; }
+.rate-panel .ttl { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.rate-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.rate-row:last-child { margin-bottom: 0; }
+.rate-row .y { font-weight: 800; color: var(--blue-dark); cursor: pointer; user-select: none; min-width: 46px; }
+.rate-row .y:hover, .rate-row .y.on { color: var(--blue); }
+.rate-row .y.on { text-decoration: underline; text-underline-offset: 3px; }
+.rate-row input { width: 110px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; text-align: center; background: var(--card); color: var(--text); }
+.rate-row input[readonly] { border-color: transparent; }
+.rate-filter-info { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+.h-right { display: flex; flex-direction: column; gap: 10px; width: 290px; }
+.user-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.user-box .u-who { font-size: 14px; width: 100%; margin-bottom: 2px; }
+.user-box .u-who span { font-size: 13px; color: var(--muted); }
+.user-box a, .user-box button { padding: 6px 10px; font-size: 12.5px; border-radius: 8px; text-decoration: none; border: 1px solid var(--border); background: var(--card); color: var(--text); font-weight: 600; cursor: pointer; }
+.user-box a { background: var(--blue-soft); color: var(--blue-dark); border-color: transparent; }
+
+/* Окно смены пароля */
+.modal-bg { display: none; position: fixed; inset: 0; background: rgba(30,50,70,.35); z-index: 10; align-items: center; justify-content: center; }
+.modal-bg.open { display: flex; }
+html[data-theme="dark"] .modal-bg { background: rgba(0,0,0,.6); }
+.modal { background: var(--card); border-radius: 14px; padding: 20px; width: min(480px, 94vw); }
+.modal h2 { font-size: 18px; margin-bottom: 8px; }
+.modal .hint { color: var(--muted); font-size: 13px; }
+.modal label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+.modal input { width: 100%; }
+.modal .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.modal .err { color: var(--danger); font-size: 13px; min-height: 18px; margin-top: 6px; }
+.modal button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+@media (max-width: 1600px) and (min-width: 821px) {
+  header.top { padding: 14px 18px; gap: 16px; }
+  .brand svg { width: 56px; height: 56px; }
+  .brand h1 { font-size: 26px; }
+  .h-center .tiles { gap: 8px; }
+  .h-center .tile { padding: 8px 12px; min-width: 80px; }
+  .h-center .tile .num { font-size: 21px; }
+  .h-center .tile .lbl { font-size: 11px; }
+  .page-tabs { gap: 6px; }
+  .page-tabs a { padding: 7px 11px; font-size: 13px; }
+  .rate-panel { min-width: 0; padding: 12px 14px; }
+  .rate-row input { width: 96px; }
+  .h-right { width: 270px; }
+}
+@media (max-width: 820px) {
+  header.top { padding: 10px 12px; gap: 10px; }
+  .brand svg { width: 46px; height: 46px; }
+  .brand h1 { font-size: 24px; }
+  .h-center { width: 100%; flex: none; gap: 8px; }
+  .page-tabs a { padding: 6px 10px; font-size: 13px; }
+  .h-center .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; }
+  .h-center .tile { min-width: 0; padding: 6px 4px; }
+  .h-center .tile .num { font-size: 18px; }
+  .h-center .tile .lbl { font-size: 10.5px; white-space: normal; }
+  .rate-panel, .h-right { width: 100%; }
+}

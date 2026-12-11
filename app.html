@@ -23,10 +23,14 @@
 
   /* Шапка: бренд + статусы + нормочасы + календарь в одной строке */
   header { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; box-shadow: 0 1px 4px rgba(30,60,90,.06); }
-  .brand { display: flex; align-items: center; gap: 14px; min-width: 280px; }
-  .brand h1 { font-size: 32px; font-weight: 800; color: var(--blue-dark); }
-  .brand h1 em { color: var(--blue); font-style: normal; }
-  .brand .sub { font-size: 12px; color: var(--muted); margin-top: 2px; max-width: 180px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand h1 { font-size: 32px; font-weight: 800; color: var(--blue-dark); letter-spacing: .3px; }
+  .h-center { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: 0; }
+  .page-tabs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .page-tabs a { padding: 8px 16px; border-radius: 10px; font-size: 14px; font-weight: 700; text-decoration: none; background: var(--blue-soft); color: var(--blue-dark); }
+  .page-tabs a:hover { filter: brightness(.96); }
+  .page-tabs a.cur { background: var(--blue); color: #fff; }
+  .h-right { display: flex; flex-direction: column; gap: 10px; width: 290px; }
 
   .stats { display: flex; gap: 14px; flex: 1; justify-content: center; flex-wrap: wrap; margin: 0; }
   .stat { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px 22px; text-align: center; min-width: 96px; box-shadow: 0 1px 2px rgba(30,60,90,.05); }
@@ -250,10 +254,10 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
 
 
   /* Аккаунт в шапке и индикатор сохранения */
-  .user-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-left: 14px; border-left: 1px solid var(--border); }
-  .user-box .u-who { font-size: 14px; white-space: nowrap; }
+  .user-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+  .user-box .u-who { font-size: 14px; width: 100%; margin-bottom: 2px; }
   .user-box .u-role { font-size: 13px; color: var(--muted); }
-  .user-box a, .user-box button { padding: 7px 12px; font-size: 13px; border-radius: 8px; text-decoration: none; }
+  .user-box a, .user-box button { padding: 6px 10px; font-size: 12.5px; border-radius: 8px; text-decoration: none; }
   .user-box a { background: var(--blue-soft); color: var(--blue-dark); font-weight: 600; }
   .save-state { font-size: 13px; color: var(--muted); white-space: nowrap; }
   .save-state.ok { color: var(--green-dark); }
@@ -281,14 +285,31 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   body.ro .op, body.ro .asm-btn, body.ro .date-cell { cursor: default; pointer-events: none; }
   body.ro select.status-select, body.ro select.note-select { appearance: none; -webkit-appearance: none; }
   
+  /* Ноутбуки: шапка плотнее, чтобы всё влезло в одну строку */
+  @media (max-width: 1600px) and (min-width: 761px) {
+    header { padding: 14px 18px; gap: 16px; }
+    .brand svg { width: 56px; height: 56px; }
+    .brand h1 { font-size: 26px; }
+    .stats { gap: 8px; }
+    .stat { padding: 8px 10px; min-width: 78px; }
+    .stat .num { font-size: 21px; }
+    .stat .lbl { font-size: 11px; }
+    .page-tabs { gap: 6px; }
+    .page-tabs a { padding: 7px 11px; font-size: 13px; }
+    .rate-panel { min-width: 0; padding: 12px 14px; }
+    .rate-row input { width: 90px; }
+    .h-right { width: 270px; }
+  }
   /* ===================== Телефон ===================== */
   .m-only { display: none; }
   @media (max-width: 760px) {
     header { padding: 12px 12px; gap: 10px; }
     .brand { min-width: 0; gap: 10px; }
-    .brand svg { width: 50px; height: 50px; }
+    .brand svg { width: 46px; height: 46px; }
     .brand h1 { font-size: 24px; }
-    .brand .sub { font-size: 11px; max-width: 200px; }
+    .h-center { width: 100%; flex: none; gap: 8px; }
+    .page-tabs a { padding: 6px 10px; font-size: 13px; }
+    .h-right { width: 100%; }
     .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; flex: none; }
     .stat { min-width: 0; padding: 6px 2px; border-radius: 10px; }
     .stat .num { font-size: 18px; }
@@ -304,8 +325,6 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
     .desk-only { display: none !important; } /* файлы и массовое удаление — только с компьютера */
     .save-state { width: 100%; }
     tr.grp .grp-meta { display: block; margin: 2px 0 0 18px; }
-    .user-box { width: 100%; padding-left: 0; border-left: none; border-top: 1px solid var(--border); padding-top: 8px; }
-    .user-box .u-who { width: 100%; }
     main { padding: 0 6px; margin: 10px auto; }
     .modal { padding: 16px 14px; width: 96vw; }
     .spec-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
@@ -328,7 +347,6 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   }
   html[data-theme="dark"] header, html[data-theme="dark"] .toolbar-row, html[data-theme="dark"] .card { box-shadow: none; border-bottom: 1px solid var(--border); }
   html[data-theme="dark"] .stat, html[data-theme="dark"] .rate-panel, html[data-theme="dark"] .mini-cal { background: var(--card); box-shadow: none; }
-  html[data-theme="dark"] .brand svg > circle:first-of-type { fill: #fdf6d8; }
   html[data-theme="dark"] .cal-grid .day.has-due { background: #1a2b45; }
   html[data-theme="dark"] .cal-grid .day.other { color: #3a4454; }
   html[data-theme="dark"] th.sortable:hover { background: #24466f; }
@@ -379,28 +397,32 @@ document.addEventListener('DOMContentLoaded', function () {
 
 <header>
   <div class="brand">
-    <svg width="90" height="90" viewBox="0 0 64 64" aria-label="Логотип Пчела">
-      <circle cx="32" cy="32" r="30" fill="#fdf6d8"/>
-      <circle cx="32" cy="32" r="30" fill="none" stroke="#111827" stroke-width="3"/>
-      <ellipse cx="24" cy="20" rx="11" ry="6.5" fill="#ffffff" stroke="#111827" stroke-width="2" transform="rotate(-32 24 20)"/>
-      <ellipse cx="41" cy="20" rx="11" ry="6.5" fill="#ffffff" stroke="#111827" stroke-width="2" transform="rotate(32 41 20)"/>
-      <ellipse cx="33" cy="38" rx="17" ry="12" fill="#fde047" stroke="#111827" stroke-width="2.5"/>
-      <rect x="26" y="27" width="5" height="22" rx="2" fill="#111827"/>
-      <rect x="35" y="27" width="5" height="22" rx="2" fill="#111827"/>
-      <circle cx="15" cy="38" r="6" fill="#111827"/>
-      <circle cx="13.2" cy="36.4" r="1.4" fill="#fde047"/>
-      <path d="M10 32 Q5 27 9.5 23" stroke="#111827" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-      <path d="M13.5 31.5 Q11 25 15.5 22.5" stroke="#111827" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-      <polygon points="50,38 58,38 52.5,43.5" fill="#111827"/>
+    <svg width="72" height="72" viewBox="0 0 64 64" aria-label="Логотип Пчела">
+      <defs><clipPath id="beeBody"><ellipse cx="34" cy="38" rx="14" ry="10.5"/></clipPath></defs>
+      <polygon points="32,3 57.1,17.5 57.1,46.5 32,61 6.9,46.5 6.9,17.5" fill="#fbbf24" stroke="#1e293b" stroke-width="3.2" stroke-linejoin="round"/>
+      <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="#fcd34d" opacity=".55"/>
+      <ellipse cx="27.5" cy="23.5" rx="8.5" ry="5.2" fill="#fff" stroke="#1e293b" stroke-width="2" transform="rotate(-38 27.5 23.5)"/>
+      <ellipse cx="39.5" cy="23" rx="8.5" ry="5.2" fill="#fff" stroke="#1e293b" stroke-width="2" transform="rotate(30 39.5 23)"/>
+      <g clip-path="url(#beeBody)">
+        <rect x="18" y="26" width="32" height="25" fill="#1e293b"/>
+        <rect x="28.5" y="26" width="4.2" height="25" fill="#fbbf24"/>
+        <rect x="36.8" y="26" width="4.2" height="25" fill="#fbbf24"/>
+      </g>
+      <ellipse cx="34" cy="38" rx="14" ry="10.5" fill="none" stroke="#1e293b" stroke-width="2"/>
+      <circle cx="17.5" cy="37" r="5.6" fill="#1e293b"/>
+      <circle cx="16" cy="35.6" r="1.3" fill="#fff"/>
+      <path d="M15 31.8 Q12.5 26.5 15.8 24.2 M18.8 31.6 Q19 26.2 22.4 25" stroke="#1e293b" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+      <path d="M47.4 35.6 L53 38 L47.4 40.4 Z" fill="#1e293b"/>
     </svg>
-    <div>
-      <h1>Пче<em>ла</em></h1>
-      <div class="sub">токарные работы · диспетчеризация производства</div>
-    </div>
+    <h1>Пчела</h1>
   </div>
 
   <button class="secondary m-only extra-btn" onclick="this.closest('header').classList.toggle('show-extra')">📅 Календарь<span class="rw"> и нормочасы</span></button>
 
+  <div class="h-center">
+  <nav class="page-tabs rw">
+    <a href="overview.html">🗂 Общая</a><a href="app.html" class="cur">🔧 Токарка</a><a href="milling.html">🛠 Фрезерка</a><a href="assembly.html">🔩 Сборка</a><a href="analytics.html">📊 Аналитика</a>
+  </nav>
   <section class="stats">
     <div class="stat"><div class="num" id="stTotal">0</div><div class="lbl">Всего заказов</div></div>
     <div class="stat"><div class="num" id="stRun">0</div><div class="lbl">В работе</div></div>
@@ -410,6 +432,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <div class="stat"><div class="num" id="stPaid">0</div><div class="lbl">Оплачено</div></div>
     <div class="stat warn"><div class="num" id="stLate">0</div><div class="lbl">Просрочено</div></div>
   </section>
+  </div>
 
   <section class="rate-panel rw">
     <div class="ttl">Цена нормочаса, ₽/ч · клик по году — фильтр</div>
@@ -417,6 +440,7 @@ document.addEventListener('DOMContentLoaded', function () {
     <div class="rate-filter-info" id="rateFilterInfo"></div>
   </section>
 
+  <div class="h-right">
   <aside class="mini-cal">
     <div class="cal-head">
       <button onclick="calShift(-1)" title="Предыдущий месяц">‹</button>
@@ -431,6 +455,16 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
     <a href="calendar.html" class="cal-open rw">Открыть календарь сроков →</a>
   </aside>
+  <div class="user-box">
+    <div class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></div>
+    <a href="documents.html" class="rw">📁 Документы</a>
+    <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
+    <a href="users.html" id="usersBtn" hidden>👥 Пользователи</a>
+    <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
+    <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
+    <button class="secondary" onclick="logout()">Выйти</button>
+  </div>
+  </div>
 
 </header>
 
@@ -454,25 +488,11 @@ document.addEventListener('DOMContentLoaded', function () {
     </select>
     <span class="shown" id="shownInfo"></span>
     <button class="secondary reset-f" id="resetFilters" onclick="resetFilters()" hidden>✕ Сбросить</button>
-    <span class="tb-sp"></span>
-    <div class="user-box">
-      <span class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></span>
-      <a href="overview.html" class="rw">🗂 Общая</a>
-      <a href="milling.html" class="rw">🛠 Фрезерка</a>
-      <a href="assembly.html" class="rw">🔩 Сборка</a>
-      <a href="analytics.html" class="rw">📊 Аналитика</a>
-      <a href="documents.html" class="rw">📁 Документы</a>
-      <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
-      <a href="users.html" id="usersBtn" hidden>Пользователи</a>
-      <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
-      <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
-      <button class="secondary" onclick="logout()">Выйти</button>
-    </div>
   </div>
   <div class="tb-line">
     <button class="rw" onclick="openModal()">+ Добавить заказ</button>
-    <button class="secondary" onclick="toggleAll()">Развернуть все</button>
     <button class="secondary" id="groupBtn" onclick="toggleGrouping()" title="Группировать заказы по месяцам — как группировка строк в Excel">📅 По месяцам</button>
+    <button class="secondary" onclick="toggleAll()">Развернуть все</button>
     <button class="secondary" id="foldBtn" onclick="foldAllGroups()" hidden>Свернуть месяцы</button>
     <button class="secondary rw desk-only" onclick="document.getElementById('importFile').click()">Импорт из Excel</button>
     <button class="secondary rw desk-only" onclick="exportExcel()">Экспорт в Excel</button>
@@ -1061,7 +1081,7 @@ function applyRole() {
   document.getElementById('userName').textContent = ME.name || ME.login;
   document.getElementById('userRole').textContent = ME.roleName + (RO && ME.customer ? ' · ' + ME.customer : '');
   document.getElementById('usersBtn').hidden = ME.role !== 'admin';
-  if (RO) document.querySelector('.brand .sub').textContent = 'ваши заказы и ход их изготовления';
+
 }
 async function logout() {
   if (pendingSaves && !confirm('Ещё идёт сохранение. Всё равно выйти?')) return;
@@ -2424,6 +2444,11 @@ function focusOrderFromHash() {
   setTimeout(() => tr.classList.remove('flash'), 2700);
 }
 window.addEventListener('hashchange', () => { if (orders.length) focusOrderFromHash(); });
+// app.html#telegram — открыть настройку Telegram (ссылка с других страниц)
+function openFromHash() {
+  if (location.hash === '#telegram') { history.replaceState(null, '', location.pathname); if (!RO) openTelegram(); return; }
+  focusOrderFromHash();
+}
 
 /* ---------- Календарь (мини, в шапке) ---------- */
 function renderCalendar() {
@@ -2480,7 +2505,7 @@ window.addEventListener('resize', () => { fitSpecRows(); updateTableFit(); });
 window.addEventListener('focus', () => { if (Date.now() - lastRefresh > 30000) refreshFromServer(); });
 setInterval(() => { if (!RO && rtStatus !== 'SUBSCRIBED') refreshFromServer(); }, 120000);
 setInterval(() => { if (RO) refreshFromServer(); }, 60000);
-load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswordModal(true); startRealtime(); focusOrderFromHash(); })
+load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswordModal(true); startRealtime(); openFromHash(); })
   .catch(e => {
     if (REDIRECTING) return;
     if (orders.length) { // показаны заказы из памяти — сайт работает, просто нет связи

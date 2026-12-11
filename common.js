@@ -42,21 +42,26 @@ async function guardPage(allowed) {
   return true;
 }
 
-/* ---------- Шапка: меню страниц ---------- */
+/* ---------- Шапка: вкладки страниц и блок пользователя ---------- */
 function renderNav() {
   const page = location.pathname.split('/').pop() || 'app.html';
   const r = ME.role, staff = STAFF, mill = staff || r === 'miller';
-  const links = [
-    ['overview.html', '🗂 Общая', true],
+  const tabs = [
+    ['overview.html', '🗂 Общая', r !== 'customer'],
     ['app.html', '🔧 Токарка', staff],
     ['milling.html', '🛠 Фрезерка', mill],
     ['assembly.html', '🔩 Сборка', mill],
     ['analytics.html', '📊 Аналитика', staff],
-    ['documents.html', '📁 Документы', staff],
-    ['users.html', 'Пользователи', r === 'admin'],
   ].filter(l => l[2]);
-  $('nav').innerHTML = `<span class="who"><b>${esc(ME.name || ME.email)}</b> <span>${esc(ROLE_NAMES[r] || '')}</span></span>`
-    + links.map(([h, t]) => `<a href="${h}"${h === page ? ' class="cur"' : ''}>${t}</a>`).join('')
+  const pt = $('pageTabs');
+  if (pt) {
+    pt.innerHTML = tabs.length > 1 ? tabs.map(([h, t]) => `<a href="${h}"${h === page ? ' class="cur"' : ''}>${t}</a>`).join('') : '';
+    pt.hidden = tabs.length <= 1;
+  }
+  const ub = $('userBox');
+  if (ub) ub.innerHTML = `<div class="u-who"><b>${esc(ME.name || ME.email)}</b> <span>${esc(ROLE_NAMES[r] || '')}${r === 'customer' && ME.customer ? ' · ' + esc(ME.customer) : ''}</span></div>`
+    + (staff ? '<a href="documents.html">📁 Документы</a><a href="app.html#telegram" title="Уведомления в Telegram — настраиваются на странице «Токарка»">🔔 Telegram</a>' : '')
+    + (r === 'admin' ? '<a href="users.html">👥 Пользователи</a>' : '')
     + `<button id="themeBtn" onclick="toggleTheme()" title="Светлая / тёмная тема">${document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'}</button>`
     + '<button onclick="showPw(false)">Пароль</button><button onclick="logout()">Выйти</button>';
 }
@@ -179,4 +184,75 @@ async function logout() {
   try { Object.keys(localStorage).filter(k => k.startsWith('pchela_cache_')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
   await sb.auth.signOut({ scope: 'local' });
   location.href = 'index.html';
+}
+
+/* ---------- Excel: импорт, экспорт, шаблон ---------- */
+let XLSX_P = null;
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!XLSX_P) XLSX_P = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    sc.onload = () => res(window.XLSX);
+    sc.onerror = () => { XLSX_P = null; rej(new Error('Не загрузилась библиотека Excel — проверьте интернет')); };
+    document.head.appendChild(sc);
+  });
+  return XLSX_P;
+}
+/* Сохранить таблицу в .xlsx: headers — заголовки, rows — массивы значений */
+async function saveXlsx(fileName, sheetName, headers, rows, widths) {
+  const X = await loadXLSX();
+  const ws = X.utils.aoa_to_sheet([headers, ...rows]);
+  ws['!cols'] = headers.map((h, i) => ({ wch: (widths && widths[i]) || Math.max(10, String(h).length + 2) }));
+  const wb = X.utils.book_new();
+  X.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+  X.writeFile(wb, fileName);
+}
+/* Прочитать первый лист: массив строк-объектов { 'заголовок в нижнем регистре': значение } */
+async function readXlsx(file) {
+  const X = await loadXLSX();
+  const wb = X.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const aoa = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+  // строка заголовков — первая, где есть «наименование»
+  const hi = aoa.findIndex(r => r.some(c => /наименование/i.test(String(c))));
+  if (hi < 0) throw new Error('Не нашёл строку заголовков (должен быть столбец «Наименование заказа»). Скачайте «Шаблон импорта».');
+  const heads = aoa[hi].map(h => String(h).toLowerCase().replace(/\s+/g, ' ').trim());
+  return aoa.slice(hi + 1).filter(r => r.some(c => String(c).trim() !== ''))
+    .map(r => Object.fromEntries(heads.map((h, i) => [h, r[i]])));
+}
+/* Взять значение по началу заголовка: col(row, 'дата пост') */
+function col(row, ...starts) {
+  for (const st of starts) {
+    const k = Object.keys(row).find(h => h.startsWith(st));
+    if (k !== undefined && String(row[k]).trim() !== '') return row[k];
+  }
+  return '';
+}
+/* Дата из Excel → «ГГГГ-ММ-ДД» */
+function xDate(v) {
+  if (v instanceof Date && !isNaN(v)) { const d = new Date(v.getTime() + 12 * 3600e3); return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`; }
+  if (typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`; }
+  const s = String(v || '').trim();
+  let m = /^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2,4})/.exec(s);
+  if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${pad2(+m[2])}-${pad2(+m[1])}`; }
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+}
+const yes = v => /^(да|1|true|✓|готов|готово|\+|x|х)$/i.test(String(v ?? '').trim());
+/* Найти заказ по наименованию (и заказчику, если указан) — или null */
+function findOrder(list, name, cust) {
+  const n = String(name).trim().toLowerCase(), c = String(cust || '').trim().toLowerCase();
+  const same = list.filter(o => String(o.part || '').trim().toLowerCase() === n);
+  return (c && same.find(o => String(o.customer || '').trim().toLowerCase() === c)) || same[0] || null;
+}
+/* Новый заказ (без деталей токарки) — в базу */
+async function insertOrder(list, fields) {
+  const used = new Set(list.map(o => o.id));
+  let id = Date.now(); while (used.has(id)) id++;
+  const o = { id, customer: '', part: '', drawDate: todayIso(), qty: 1, due: '', parts: [], status: 'В работе', notes: '', ...fields };
+  const { error } = await sb.from('orders').insert({ id, data: o });
+  if (error) throw error;
+  list.push(o);
+  return o;
 }

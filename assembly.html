@@ -8,6 +8,7 @@
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="work.css">
+<link rel="stylesheet" href="header.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="stages.js"></script>
@@ -22,26 +23,56 @@
 </script>
 </head>
 <body>
-<header>
-  <div><h1>🔩 Сборка</h1><div class="sub">сборка и упаковка: затраченное время и сумма</div></div>
-  <span class="sp"></span>
-  <nav class="nav" id="nav"></nav>
+<header class="top">
+  <a class="brand" href="overview.html" title="На страницу «Общая»">
+    <svg viewBox="0 0 64 64" aria-label="Логотип Пчела">
+      <defs><clipPath id="beeBody"><ellipse cx="34" cy="38" rx="14" ry="10.5"/></clipPath></defs>
+      <polygon points="32,3 57.1,17.5 57.1,46.5 32,61 6.9,46.5 6.9,17.5" fill="#fbbf24" stroke="#1e293b" stroke-width="3.2" stroke-linejoin="round"/>
+      <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="#fcd34d" opacity=".55"/>
+      <ellipse cx="27.5" cy="23.5" rx="8.5" ry="5.2" fill="#fff" stroke="#1e293b" stroke-width="2" transform="rotate(-38 27.5 23.5)"/>
+      <ellipse cx="39.5" cy="23" rx="8.5" ry="5.2" fill="#fff" stroke="#1e293b" stroke-width="2" transform="rotate(30 39.5 23)"/>
+      <g clip-path="url(#beeBody)">
+        <rect x="18" y="26" width="32" height="25" fill="#1e293b"/>
+        <rect x="28.5" y="26" width="4.2" height="25" fill="#fbbf24"/>
+        <rect x="36.8" y="26" width="4.2" height="25" fill="#fbbf24"/>
+      </g>
+      <ellipse cx="34" cy="38" rx="14" ry="10.5" fill="none" stroke="#1e293b" stroke-width="2"/>
+      <circle cx="17.5" cy="37" r="5.6" fill="#1e293b"/>
+      <circle cx="16" cy="35.6" r="1.3" fill="#fff"/>
+      <path d="M15 31.8 Q12.5 26.5 15.8 24.2 M18.8 31.6 Q19 26.2 22.4 25" stroke="#1e293b" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+      <path d="M47.4 35.6 L53 38 L47.4 40.4 Z" fill="#1e293b"/>
+    </svg>
+    <h1>Пчела</h1>
+  </a>
+  <div class="h-center">
+    <nav class="page-tabs" id="pageTabs"></nav>
+    <section class="tiles" id="tiles"></section>
+  </div>
+  <section class="rate-panel">
+    <div class="ttl">Цена нормочаса сборки, ₽/ч · клик по году — фильтр</div>
+    <div id="rateRows"></div>
+    <div class="rate-filter-info" id="rateInfo"></div>
+  </section>
+  <div class="h-right"><div class="user-box" id="userBox"></div></div>
 </header>
 <main>
   <div id="loading" class="empty">Загрузка…</div>
   <div id="content" hidden>
-    <section class="rates" id="ratesBox"></section>
-    <section class="tiles" id="tiles"></section>
     <div class="tools">
       <input type="search" id="fSearch" placeholder="Поиск по заказу или примечанию…">
       <select id="fCust"><option value="">Все заказчики</option></select>
-      <span class="years" id="years"></span>
       <label title="Чтобы вписать часы сборки в заказ, которого пока нет в списке"><input type="checkbox" id="fAll"> показать все заказы</label>
-      <span class="sp"></span>
       <span class="shown" id="shown"></span>
-      <span class="save-state" id="saveState"></span>
-      <button id="foldBtn" onclick="foldAll()">Свернуть месяцы</button>
+    </div>
+    <div class="tools">
       <button class="primary" onclick="openNew()">+ Новый заказ</button>
+      <button id="foldBtn" onclick="foldAll()">Свернуть месяцы</button>
+      <button onclick="$('importFile').click()" title="Загрузить сборку из Excel (по шаблону)">Импорт из Excel</button>
+      <button onclick="exportXlsx()" title="Скачать то, что сейчас в списке (с учётом года и фильтров)">Экспорт в Excel</button>
+      <button onclick="downloadTemplate()">Шаблон импорта</button>
+      <input type="file" id="importFile" accept=".xlsx,.xls" hidden onchange="importXlsx(this)">
+      <span class="sp"></span>
+      <span class="save-state" id="saveState"></span>
     </div>
     <div class="card" id="tableCard">
       <table>
@@ -63,7 +94,7 @@
     <h2>Новый заказ</h2>
     <div class="hint">Заказ появится на всех страницах: в «Общей», «Токарке» и здесь.</div>
     <label>Заказчик</label><input id="nCust" list="custList" placeholder="Интех">
-    <label>Наименование заказа</label><input id="nName" placeholder="Сборка …">
+    <label>Наименование заказа</label><input id="nName" placeholder="Наименование">
     <label>Дата поступления чертежей</label><input id="nDate" type="date">
     <label>План отгрузки (срок)</label><input id="nDue" type="date">
     <div class="err" id="nErr"></div>
@@ -116,15 +147,16 @@ async function saveRates() {
 /* ---------- Отрисовка ---------- */
 function yearsList() {
   const ys = new Set(orders.map(o => (o.drawDate || '').slice(0, 4)).filter(Boolean));
-  ys.add(String(new Date().getFullYear()));
+  ys.add(String(new Date().getFullYear())); ys.add(String(new Date().getFullYear() + 1));
   return [...ys].sort();
 }
 function renderRates() {
   const ys = yearsList();
-  $('ratesBox').innerHTML = '<b>Цена нормочаса сборки, ₽/ч:</b>' + ys.map(y =>
-    `<label>${y} <input class="numi" data-y="${y}" value="${rates[y] ?? ''}" ${canEditRates() ? '' : 'readonly'} placeholder="0"></label>`).join('')
-    + `<span class="hint">${canEditRates() ? 'Сумма = (сборка + упаковка, ч) × цена нормочаса года поступления чертежей' : 'Цену меняет администратор или токарь'}</span>`;
-  $('ratesBox').querySelectorAll('input').forEach(i => i.addEventListener('change', () => {
+  $('rateRows').innerHTML = ys.map(y => `<div class="rate-row"><span class="y${y === yearSel ? ' on' : ''}" onclick="setYear('${y}')" title="Показать только ${y} год">${y}</span>`
+    + `<input data-y="${y}" value="${rates[y] ?? ''}" ${canEditRates() ? '' : 'readonly'} placeholder="не задана" inputmode="decimal"></div>`).join('');
+  $('rateInfo').innerHTML = yearSel ? `Показан ${yearSel} год · <a href="#" onclick="setYear('${yearSel}');return false">показать все</a>`
+    : (canEditRates() ? '' : 'Цену меняет администратор или токарь');
+  $('rateRows').querySelectorAll('input').forEach(i => i.addEventListener('change', () => {
     const v = i.value.trim().replace(',', '.');
     if (v === '') delete rates[i.dataset.y]; else rates[i.dataset.y] = numV(v);
     saveRates(); render();
@@ -179,7 +211,6 @@ function render() {
     ['Всего часов', num2(sumH('asmH') + sumH('packH'))],
     ['Сумма', money(withH.reduce((s, o) => s + asmSum(o, WORK.get(o.id), rates), 0)) + ' ₽'],
   ].map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="num">${v}</div></div>`).join('');
-  $('years').innerHTML = yearsList().map(y => `<button class="${y === yearSel ? 'on' : ''}" onclick="setYear('${y}')">${y}</button>`).join('');
   const fActive = !!($('fSearch').value.trim() || $('fCust').value || yearSel);
   $('shown').innerHTML = `В списке: <b>${rows.length}</b>`;
   const by = new Map();
@@ -226,6 +257,60 @@ function addPos(id) {
   if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus(); }
 }
 
+/* ---------- Excel ---------- */
+const XL_HEAD = ['Дата поступления чертежей', 'Заказчик', 'Наименование заказа', 'Сборка, ч', 'Упаковка, ч', 'Всего, ч', 'Сумма, ₽',
+                 'Сборка готова', 'Упаковка готова', 'Примечание'];
+async function exportXlsx() {
+  const rows = listed().map(o => {
+    const w = WORK.get(o.id), a = (w && w.asm) || {};
+    return [fmtD(o.drawDate), o.customer || '', o.part || '', a.asmH === '' || a.asmH == null ? '' : numV(a.asmH),
+      a.packH === '' || a.packH == null ? '' : numV(a.packH), asmHours(w) || '', asmHours(w) ? Math.round(asmSum(o, w, rates)) : '',
+      a.asmDone ? 'да' : '', a.packDone ? 'да' : '', a.note || ''];
+  });
+  try { await saveXlsx(`Сборка ${yearSel || 'все годы'}.xlsx`, 'Сборка', XL_HEAD, rows, [14, 16, 40, 10, 11, 9, 12, 13, 15, 24]); }
+  catch (e) { alert(errText(e)); }
+}
+async function downloadTemplate() {
+  try {
+    await saveXlsx('Шаблон импорта — Сборка.xlsx', 'Сборка', XL_HEAD.filter(h => !/^(Всего|Сумма)/.test(h)), [
+      ['01.11.2026', 'Балтика', 'Этикетка Балтика NEW 0,5л 04.Х.ЭТ.01.000 Хабаровск', 19, 4, 'да', 'да', ''],
+      ['01.11.2026', 'Балтика', 'Этикетка Балтика Хабаровск stalker 0,5л 04.Х.ЭТ.02.000', 19, 4, '', '', ''],
+    ], [14, 16, 50, 10, 11, 13, 15, 24]);
+  } catch (e) { alert(errText(e)); }
+}
+/* Импорт: заказ ищется по наименованию (и заказчику); нет — создаётся. Часы и галочки из файла заменяют прежние. */
+async function importXlsx(inp) {
+  const file = inp.files[0]; inp.value = '';
+  if (!file) return;
+  let rows;
+  try { rows = await readXlsx(file); } catch (e) { alert(errText(e)); return; }
+  let upd = 0, created = 0, skipped = 0;
+  const touched = new Set();
+  try {
+    for (const r of rows) {
+      const name = String(col(r, 'наименование')).trim();
+      if (!name) { skipped++; continue; }
+      const cust = String(col(r, 'заказчик')).trim();
+      let o = findOrder(orders, name, cust);
+      if (!o) { o = await insertOrder(orders, { customer: cust, part: name, drawDate: xDate(col(r, 'дата')) || todayIso() }); created++; }
+      const a = work(o.id).asm;
+      const h1 = col(r, 'сборка,', 'сборка ч', 'сборка (ч'), h2 = col(r, 'упаковка,', 'упаковка ч', 'упаковка (ч');
+      if (h1 !== '') a.asmH = numV(h1);
+      if (h2 !== '') a.packH = numV(h2);
+      if (yes(col(r, 'сборка гот'))) { if (!a.asmDone) a.asmAt = todayIso(); a.asmDone = true; }
+      if (yes(col(r, 'упаковка гот'))) { if (!a.packDone) a.packAt = todayIso(); a.packDone = true; }
+      const note = String(col(r, 'примеч')).trim(); if (note) a.note = note;
+      touched.add(o.id); upd++;
+    }
+    for (const id of touched) {
+      const { error } = await sb.from('order_work').upsert({ order_id: id, asm: work(id).asm }, { onConflict: 'order_id' });
+      if (error) throw error;
+    }
+  } catch (e) { alert('Импорт прервался: ' + errText(e) + `\nУспели: строк ${upd}, новых заказов ${created}.`); render(); return; }
+  $('fAll').checked = false; fillCustomers(); render();
+  alert(`Готово: загружено строк — ${upd}${created ? `, новых заказов — ${created}` : ''}${skipped ? `, пропущено пустых — ${skipped}` : ''}.`);
+}
+
 /* ---------- Новый заказ ---------- */
 function openNew() {
   ['nCust', 'nName', 'nDue'].forEach(i => { $(i).value = ''; });
@@ -235,15 +320,10 @@ function openNew() {
 async function createOrder() {
   const name = $('nName').value.trim();
   if (!name) { $('nErr').textContent = 'Укажите наименование'; return; }
-  const used = new Set(orders.map(o => o.id));
-  let id = Date.now(); while (used.has(id)) id++;
-  const o = { id, customer: $('nCust').value.trim(), part: name, drawDate: $('nDate').value || todayIso(), qty: 1,
-              due: $('nDue').value || '', parts: [], status: 'В работе', notes: '' };
-  try {
-    const { error } = await sb.from('orders').insert({ id, data: o });
-    if (error) throw error;
-  } catch (e) { $('nErr').textContent = 'Не получилось: ' + errText(e); return; }
-  orders.push(o);
+  let o;
+  try { o = await insertOrder(orders, { customer: $('nCust').value.trim(), part: name, drawDate: $('nDate').value || todayIso(), due: $('nDue').value || '' }); }
+  catch (e) { $('nErr').textContent = 'Не получилось: ' + errText(e); return; }
+  const id = o.id;
   $('newBg').classList.remove('open');
   $('fSearch').value = ''; $('fCust').value = ''; yearSel = null; // чтобы новый заказ точно был виден
   groupState[o.drawDate.slice(0, 7)] = true; saveGroups();
