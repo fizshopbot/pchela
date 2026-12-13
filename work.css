@@ -100,3 +100,10 @@ html[data-theme="dark"] .modal-bg { background: rgba(0,0,0,.6); }
   .card { max-height: none; }
 }
 tr.oh.fin td { background: color-mix(in srgb, var(--ok-soft) 55%, transparent); }
+/* Марка материала на «Фрезерке» — цветом */
+.mk { display: flex; gap: 4px; align-items: center; }
+.mk select { min-width: 110px; font-weight: 700; }
+.mk-green { color: #15803d !important; } .mk-blue { color: #1d4ed8 !important; } .mk-red { color: #dc2626 !important; }
+.mk-orange { color: #ea580c !important; } .mk-black { color: var(--text) !important; }
+html[data-theme="dark"] .mk-green { color: #4ade80 !important; } html[data-theme="dark"] .mk-blue { color: #60a5fa !important; }
+html[data-theme="dark"] .mk-red { color: #f87171 !important; } html[data-theme="dark"] .mk-orange { color: #fb923c !important; }

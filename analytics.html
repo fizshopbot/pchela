@@ -10,8 +10,12 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="stages.js"></script>
+<script src="common.js"></script>
+<script src="minical.js"></script>
+<link rel="stylesheet" href="header.css">
 <style>
   :root {
+    --blue: #3b82f6;
     --bg: #f2f7fb; --card: #fff; --text: #1e293b; --muted: #5b6b80; --line: #e2ecf5; --border: #d5e1ec;
     --blue-dark: #1d4ed8; --blue-soft: #dbeafe; --danger: #dc2626; --good: #15803d;
     --series-1: #257de0; --series-2: #f47230; --grid: #e8eef5; --track: #eef3f8;
@@ -24,10 +28,6 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
   body { background: var(--bg); color: var(--text); }
-  header { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
-  header h1 { font-size: 24px; color: var(--blue-dark); }
-  header a { color: var(--blue-dark); font-weight: 600; text-decoration: none; font-size: 14px; }
-  header .sp { flex: 1; }
   select, button { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: var(--card); color: var(--text); }
   button { cursor: pointer; font-weight: 600; }
   main { max-width: 1250px; margin: 22px auto; padding: 0 20px; }
@@ -107,20 +107,33 @@
   if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   document.documentElement.dataset.theme = t;
 })();
-function toggleTheme() {
-  var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = t;
-  try { localStorage.setItem('pchela_theme', t); } catch (e) {}
-  document.getElementById('themeBtn').textContent = t === 'dark' ? '☀️' : '🌙';
-}
 </script>
 </head>
 <body>
-<header>
-  <h1>Аналитика</h1>
-  <a href="app.html">← к заказам</a>
-  <span class="sp"></span>
-  <button id="themeBtn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
+<header class="top">
+  <a class="brand" href="overview.html">
+    <svg viewBox="0 0 64 64" aria-label="Логотип Пчела">
+      <defs><clipPath id="beeBody"><ellipse cx="34" cy="38" rx="14" ry="10.5"/></clipPath></defs>
+      <polygon points="32,3 57.1,17.5 57.1,46.5 32,61 6.9,46.5 6.9,17.5" fill="#fbbf24" stroke="#1e293b" stroke-width="3.2" stroke-linejoin="round"/>
+      <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="#fcd34d" opacity=".55"/>
+      <ellipse cx="27.5" cy="23.5" rx="8.5" ry="5.2" fill="#fff" stroke="#1e293b" stroke-width="2" transform="rotate(-38 27.5 23.5)"/>
+      <ellipse cx="39.5" cy="23" rx="8.5" ry="5.2" fill="#fff" stroke="#1e293b" stroke-width="2" transform="rotate(30 39.5 23)"/>
+      <g clip-path="url(#beeBody)">
+        <rect x="18" y="26" width="32" height="25" fill="#1e293b"/>
+        <rect x="28.5" y="26" width="4.2" height="25" fill="#fbbf24"/>
+        <rect x="36.8" y="26" width="4.2" height="25" fill="#fbbf24"/>
+      </g>
+      <ellipse cx="34" cy="38" rx="14" ry="10.5" fill="none" stroke="#1e293b" stroke-width="2"/>
+      <circle cx="17.5" cy="37" r="5.6" fill="#1e293b"/>
+      <circle cx="16" cy="35.6" r="1.3" fill="#fff"/>
+      <path d="M15 31.8 Q12.5 26.5 15.8 24.2 M18.8 31.6 Q19 26.2 22.4 25" stroke="#1e293b" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+      <path d="M47.4 35.6 L53 38 L47.4 40.4 Z" fill="#1e293b"/>
+    </svg>
+    <h1>Пчела</h1>
+  </a>
+  <div class="h-center"><nav class="page-tabs" id="pageTabs"></nav></div>
+  <div class="user-box" id="userBox"></div>
+  <aside class="mini-cal" id="miniCal"></aside>
 </header>
 <main>
   <div class="filters">
@@ -180,15 +193,11 @@ function toggleTheme() {
 
 <script>
 const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
-const MONTHS_FULL = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const STATUSES = ['В работе', 'Ожидание', 'Остановлен', 'Готов к отгрузке', 'Отгружено', 'Оплачено'];
 let orders = [], rates = {}, WORK = new Map(), millRates = {}, asmRates = {};
 let TAB = 'turn';
 try { TAB = localStorage.getItem('pchela_an_tab') || 'turn'; } catch (e) {}
 if (!['turn', 'mill', 'asm', 'all'].includes(TAB)) TAB = 'turn';
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const money = v => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(v));
 const num1 = v => (Math.round(v * 10) / 10).toLocaleString('ru-RU');
 
 /* Те же формулы, что на странице заказов */
@@ -208,6 +217,7 @@ async function load() {
   const { data: me } = await sb.rpc('my_profile');
   if (!me || !me.verified) { location.href = 'index.html'; return false; }
   if (!['admin', 'worker'].includes(me.role)) { location.href = 'app.html'; return false; }
+  ME = me; STAFF = true; renderNav();
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb.from('orders').select('data').order('id').range(from, from + 999);
     if (error) throw error;
@@ -312,13 +322,13 @@ const TABS = {
     name: 'Фрезерка', inc: o => ((W(o) || {}).mill || []).length > 0, sum: mSum,
     sec: { title: 'Погонные метры по месяцам', unit: 'м', f: o => millLen(W(o)), fmt: v => num1(v) + ' м', tile: 'Погонных метров',
            sub: (y, who) => `Сколько погонных метров фрезерки пришлось на заказы каждого месяца ${y} года${who}.` },
-    note: 'Фрезерка: погонный метраж × цена погонного метра года чертежей, по дате получения чертежей.',
+    note: 'Фрезерка: (материал/кооп + погонный метраж × цена метра года чертежей) × кол-во деталей, по дате получения чертежей.',
   },
   asm: {
     name: 'Сборка', inc: o => asmHours(W(o)) > 0, sum: aSum,
-    sec: { title: 'Часы сборки и упаковки по месяцам', unit: 'ч', f: o => asmHours(W(o)), fmt: v => num1(v) + ' ч', tile: 'Часов',
-           sub: (y, who) => `Сколько часов сборки и упаковки пришлось на заказы каждого месяца ${y} года${who}.` },
-    note: 'Сборка: (часы сборки + часы упаковки) × цена нормочаса сборки года чертежей, по дате получения чертежей.',
+    sec: { title: 'Часы слесарки, сборки и упаковки по месяцам', unit: 'ч', f: o => asmHours(W(o)), fmt: v => num1(v) + ' ч', tile: 'Часов',
+           sub: (y, who) => `Сколько часов слесарки, сборки и упаковки пришлось на заказы каждого месяца ${y} года${who}.` },
+    note: 'Сборка: (слесарка + сборка + упаковка, ч) × цена нормочаса сборки года чертежей, по дате получения чертежей.',
   },
   all: {
     name: 'Все участки', inc: () => true, sum: o => tSum(o) + mSum(o) + aSum(o),
@@ -408,10 +418,11 @@ function render() {
   } else if (TAB === 'mill') {
     bTitle = 'Марки материала'; bUnit = 'пог. м'; bFmt = v => num1(v) + ' м';
     bSub = `Сколько погонных метров фрезерки пришлось на каждую марку материала в ${year} году${who}.`;
-    cur.forEach(o => W(o).mill.forEach(m => { const k = String(m.mark || '').trim() || 'не указана'; mk.set(k, (mk.get(k) || 0) + numV(m.len)); }));
+    cur.forEach(o => W(o).mill.forEach(m => { const k = String(m.mark || '').trim() || 'не указана'; mk.set(k, (mk.get(k) || 0) + numV(m.len) * millPcs(m)); }));
   } else if (TAB === 'asm') {
-    bTitle = 'Сборка и упаковка'; bUnit = 'ч'; bFmt = v => num1(v) + ' ч';
-    bSub = `Сколько часов ушло на сборку и сколько на упаковку в ${year} году${who}.`;
+    bTitle = 'Слесарка, сборка, упаковка'; bUnit = 'ч'; bFmt = v => num1(v) + ' ч';
+    bSub = `Сколько часов ушло на слесарку, сборку и упаковку в ${year} году${who}.`;
+    mk.set('Слесарка', cur.reduce((s, o) => s + numV(W(o).asm.fitH), 0));
     mk.set('Сборка', cur.reduce((s, o) => s + numV(W(o).asm.asmH), 0));
     mk.set('Упаковка', cur.reduce((s, o) => s + numV(W(o).asm.packH), 0));
   } else {
@@ -429,11 +440,10 @@ function render() {
   // Четвёртая карточка: статусы (во фрезерке — материал / кооп)
   let items;
   if (TAB === 'mill') {
-    $('hStatus').textContent = 'Материал / кооп'; $('uStatus').textContent = '₽';
-    $('subStatus').innerHTML = `Сумма фрезерки ${year} года${who}: на своём материале и в кооперации.`;
-    const sm = new Map();
-    cur.forEach(o => W(o).mill.forEach(m => { const k = m.src || 'не указано'; sm.set(k, (sm.get(k) || 0) + millPosSum(o, m, millRates)); }));
-    items = [...sm.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+    $('hStatus').textContent = 'Материал / кооп и работа'; $('uStatus').textContent = '₽';
+    $('subStatus').innerHTML = `Из чего сложилась сумма фрезерки ${year} года${who}: материал/кооп и работа (погонный метраж × цена метра).`;
+    const matS = cur.reduce((a, o) => a + millMatSum(W(o)), 0), allS = cur.reduce((a, o) => a + mSum(o), 0);
+    items = [{ name: 'Материал / кооп', value: matS }, { name: 'Работа (метраж)', value: Math.max(0, allS - matS) }];
     hbars($('chartStatus'), items, v => money(v) + ' ₽', items.reduce((s, i) => s + i.value, 0));
     table($('t-status'), ['Материал / кооп', 'Сумма, ₽'], items.map(i => [i.name, money(i.value)]));
   } else {
@@ -456,10 +466,8 @@ document.querySelectorAll('[data-table]').forEach(b => b.addEventListener('click
 }));
 $('fYear').addEventListener('change', render);
 $('fCust').addEventListener('change', render);
-$('themeBtn').addEventListener('click', () => setTimeout(render, 0));
-document.addEventListener('DOMContentLoaded', () => {
-  $('themeBtn').textContent = document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙';
-});
+// смена темы — перерисовать графики в новых цветах
+document.addEventListener('click', e => { if (e.target.closest('#themeBtn')) setTimeout(() => { if (orders.length) render(); }, 0); });
 
 load().then(ok => {
   if (!ok) return;
@@ -470,6 +478,7 @@ load().then(ok => {
   const custs = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
   $('fCust').innerHTML += custs.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   $('loading').hidden = true; $('content').hidden = false;
+  MiniCal.mount($('miniCal'), () => orders, { link: true });
   render();
 }).catch(e => { $('loading').textContent = 'Не удалось загрузить: ' + (e.message || e); });
 </script>

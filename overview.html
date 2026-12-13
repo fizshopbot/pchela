@@ -11,6 +11,7 @@
 <script src="config.js"></script>
 <script src="stages.js"></script>
 <script src="common.js"></script>
+<script src="minical.js"></script>
 <link rel="stylesheet" href="header.css">
 <style>
   :root {
@@ -137,7 +138,8 @@
     <nav class="page-tabs" id="pageTabs"></nav>
     <section class="tiles" id="tiles"></section>
   </div>
-  <div class="h-right"><div class="user-box" id="userBox"></div></div>
+  <div class="user-box" id="userBox"></div>
+  <aside class="mini-cal" id="miniCal"></aside>
 </header>
 <main>
   <div id="loading" class="empty">Загрузка…</div>
@@ -159,10 +161,10 @@
     <div class="card">
       <table>
         <thead>
-          <tr class="top"><th class="blank" colspan="4"></th><th colspan="5">Готовность по участкам</th><th class="blank" colspan="4"></th></tr>
+          <tr class="top"><th class="blank" colspan="4"></th><th colspan="3">Готовность по участкам</th><th class="blank" colspan="4"></th></tr>
           <tr class="sec">
-            <th>№</th><th>Дата<br>поступления</th><th class="cust-h">Заказчик</th><th>Наименование заказа</th>
-            <th class="stg">Токарка</th><th class="stg">Фрезерка<br>после токарки</th><th class="stg">Фрезерка<br>пластика</th><th class="stg">Слесарка /<br>Сборка</th><th class="stg">Упаковка</th>
+            <th>№</th><th>Дата</th><th class="cust-h">Заказчик</th><th>Наименование заказа</th>
+            <th class="stg">Токарка</th><th class="stg">Фрезерка<br>пластика</th><th class="stg">Слесарка /<br>Сборка</th>
             <th>План отгрузки</th><th>Факт отгрузки</th><th>Оплата</th><th>Примечание</th>
           </tr>
         </thead>
@@ -284,7 +286,7 @@ function rowHtml(o, n) {
   const cls = 'ord' + (STAFF ? ' link' : '') + (o.status === 'Оплачено' ? ' paid' : shipped ? ' ship' : '');
   return `<tr class="${cls}"${STAFF ? ` onclick="location.href='app.html#order=${encodeURIComponent(o.id)}'" title="Открыть на странице «Токарка»"` : ''}>`
     + `<td class="n">${n}</td>`
-    + `<td class="d" data-l="Поступление">${fmtD(o.drawDate) || '—'}</td>`
+    + `<td class="d" data-l="Дата">${fmtD(o.drawDate) || '—'}</td>`
     + (ME.role === 'customer' ? '' : `<td class="cust" data-l="Заказчик">${esc(o.customer || '')}</td>`)
     + `<td class="name">${esc(o.part || 'без названия')}${(+o.qty || 1) > 1 ? `<span class="q">× ${esc(o.qty)}</span>` : ''}</td>`
     + STAGES.map(st => stageCell(o, st)).join('')
@@ -304,6 +306,7 @@ let shownLatest = null, shownKeys = []; // по умолчанию открыт 
 const latestKey = () => shownLatest;
 const isOpen = (k, latest) => k in groupState ? groupState[k] : k === latest;
 function render() {
+  MiniCal.render();
   const t = todayIso();
   const cnt = f => orders.filter(f).length;
   $('tiles').innerHTML = [
@@ -318,7 +321,7 @@ function render() {
   const rows = filtered().sort((a, b) => (a.drawDate || '').localeCompare(b.drawDate || '') || a.id - b.id);
   const fActive = !!($('fSearch').value.trim() || $('fCust').value || yearSel || $('fHidePaid').checked);
   $('shown').innerHTML = fActive ? `Показано <b>${rows.length}</b> из ${orders.length}` : '';
-  const cols = ME.role === 'customer' ? 12 : 13;
+  const cols = ME.role === 'customer' ? 10 : 11;
   document.querySelectorAll('.cust-h').forEach(th => { th.hidden = ME.role === 'customer'; });
   document.querySelector('tr.top th.blank').colSpan = ME.role === 'customer' ? 3 : 4;
 
@@ -354,7 +357,11 @@ function fillCustomers() {
   const cs = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
   $('fCust').innerHTML = '<option value="">Все заказчики</option>' + cs.map(c => `<option ${c === cur ? 'selected' : ''} value="${esc(c)}">${esc(c)}</option>`).join('');
 }
-function show() { fillCustomers(); $('loading').hidden = true; $('content').hidden = false; render(); }
+function show() {
+  fillCustomers(); $('loading').hidden = true; $('content').hidden = false;
+  if (!show.cal) { show.cal = true; MiniCal.mount($('miniCal'), () => orders, { link: STAFF }); }
+  render();
+}
 
 /* ---------- Excel ---------- */
 function stageText(o, st) {
@@ -364,16 +371,16 @@ function stageText(o, st) {
   return s.started ? `${s.done} / ${s.total} дет.` : 'ожидает';
 }
 async function exportXlsx() {
-  const head = ['№', 'Дата поступления чертежей', 'Заказчик', 'Наименование заказа', 'Кол-во', ...STAGES.map(st => st.name),
+  const head = ['№', 'Дата', 'Заказчик', 'Наименование заказа', 'Кол-во', ...STAGES.map(st => st.name),
                 'План отгрузки', 'Факт отгрузки', 'Оплата', 'Примечание'];
   const rows = filtered().sort((a, b) => (a.drawDate || '').localeCompare(b.drawDate || '') || a.id - b.id).map((o, i) => [
     i + 1, fmtD(o.drawDate), o.customer || '', o.part || '', +o.qty || 1, ...STAGES.map(st => stageText(o, st)),
     fmtD(o.due), SHIPPED.includes(o.status) ? (fmtD(o.shippedAt) || 'отгружено') : (o.status === 'Готов к отгрузке' ? 'готов к отгрузке' : ''),
     o.status === 'Оплачено' ? 'оплачено' : o.status === 'Отгружено' ? 'ждёт оплаты' : '', o.notes || '']);
-  try { await saveXlsx(`Общая ${yearSel || 'все годы'}.xlsx`, 'Общая', head, rows, [5, 14, 16, 40, 7, 12, 14, 14, 14, 12, 13, 13, 12, 22]); }
+  try { await saveXlsx(`Общая ${yearSel || 'все годы'}.xlsx`, 'Общая', head, rows, [5, 11, 16, 40, 7, 12, 16, 16, 13, 13, 12, 22]); }
   catch (e) { alert(errText(e)); }
 }
-const OV_HEAD = ['Дата поступления чертежей', 'Заказчик', 'Наименование заказа', 'Кол-во', 'План отгрузки', 'Факт отгрузки', 'Оплата', 'Примечание'];
+const OV_HEAD = ['Дата', 'Заказчик', 'Наименование заказа', 'Кол-во', 'План отгрузки', 'Факт отгрузки', 'Оплата', 'Примечание'];
 async function downloadTemplate() {
   try {
     await saveXlsx('Шаблон импорта — Общая.xlsx', 'Общая', OV_HEAD, [

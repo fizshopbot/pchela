@@ -1,18 +1,15 @@
 // =====================================================================
-//  «Пчела» — участки: Токарка, Фрезерка (после токарки), Фрезерка (пластика),
-//  Слесарка/Сборка, Упаковка.
+//  «Пчела» — участки на странице «Общая»: Токарка, Фрезерка (пластика), Слесарка/Сборка.
 //  Готовность считается сама:
-//   • по маршрутам деталей на странице «Токарка» — участок готов, когда все детали его прошли;
-//   • по странице «Фрезерка» — позиции, отмеченные «готово» (пластик);
-//   • по странице «Сборка» — галочки «сборка готова» / «упаковка готова».
+//   • Токарка — по маршрутам деталей на странице «Токарка» (участок готов, когда все детали его прошли);
+//   • Фрезерка (пластика) — по странице «Фрезерка»: позиции, отмеченные «готово»;
+//   • Слесарка / Сборка — по слесарке в маршрутах деталей и по галочке «готово» на странице «Сборка».
 //  Общий файл для страниц Токарка, Общая, Фрезерка, Сборка.
 // =====================================================================
 const STAGES = [
-  { key: 'turn',  name: 'Токарка',                  re: /токар/i },
-  { key: 'mill',  name: 'Фрезерка (после токарки)', re: /фрез/i },
-  { key: 'plate', name: 'Фрезерка (пластика)',      work: 'plate' },
-  { key: 'fit',   name: 'Слесарка / Сборка',        re: /слесар|сборк/i, asm: true, work: 'asm' },
-  { key: 'pack',  name: 'Упаковка',                 re: /упаков/i, work: 'pack' },
+  { key: 'turn',  name: 'Токарка',             re: /токар/i },
+  { key: 'plate', name: 'Фрезерка (пластика)', work: 'plate' },
+  { key: 'fit',   name: 'Слесарка / Сборка',   re: /слесар|сборк/i, asm: true, work: 'asm' },
 ];
 const SHIPPED = ['Отгружено', 'Оплачено'];
 const numV = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
@@ -45,12 +42,11 @@ function stageState(o, st, withWork = true) {
       if (m && m.done) { done++; started++; workAts.push(m.doneAt || ''); }
     });
   }
-  if (w && w.asm && (st.work === 'asm' || st.work === 'pack')) {
-    const a = w.asm, isAsm = st.work === 'asm';
-    const hours = numV(isAsm ? a.asmH : a.packH), fin = !!(isAsm ? a.asmDone : a.packDone);
+  if (w && w.asm && st.work === 'asm') {
+    const a = w.asm, fin = asmDoneOf(a), hours = asmHours(w);
     if (hours > 0 || fin) {
       total++;
-      if (fin) { done++; started++; workAts.push((isAsm ? a.asmAt : a.packAt) || ''); }
+      if (fin) { done++; started++; workAts.push(a.doneAt || a.asmAt || ''); }
       else if (hours > 0) started++;
     }
   }
@@ -92,11 +88,17 @@ function rateOfYear(rates, iso) {
   if (rates && rates[y] !== undefined && rates[y] !== '') return numV(rates[y]);
   return numV(rates && rates[new Date().getFullYear()]);
 }
-/* Фрезерка: сумма позиции = погонный метраж × цена метра года */
-function millPosSum(o, m, millRates) { return numV(m.len) * rateOfYear(millRates, o.drawDate); }
+/* Фрезерка: стоимость за ед. = материал/кооп (₽) + погонный метраж × цена метра года;
+   сумма позиции = стоимость за ед. × кол-во деталей (не указано — 1 шт.) */
+const millPcs = m => numV(m.qty) || 1;
+function millPosUnit(o, m, millRates) { return numV(m.mat) + numV(m.len) * rateOfYear(millRates, o.drawDate); }
+function millPosSum(o, m, millRates) { return millPosUnit(o, m, millRates) * millPcs(m); }
 function millSum(o, w, millRates) { return ((w && w.mill) || []).reduce((s, m) => s + millPosSum(o, m, millRates), 0); }
-function millLen(w) { return ((w && w.mill) || []).reduce((s, m) => s + numV(m.len), 0); }
+function millMatSum(w) { return ((w && w.mill) || []).reduce((s, m) => s + numV(m.mat) * millPcs(m), 0); }
+function millLen(w) { return ((w && w.mill) || []).reduce((s, m) => s + numV(m.len) * millPcs(m), 0); }
 function millQty(w) { return ((w && w.mill) || []).reduce((s, m) => s + (numV(m.qty) || 0), 0); }
-/* Сборка: сумма = (часы сборки + часы упаковки) × цена нормочаса сборки года */
-function asmHours(w) { const a = (w && w.asm) || {}; return numV(a.asmH) + numV(a.packH); }
+/* Сборка: сумма = (слесарка + сборка + упаковка, ч) × цена нормочаса сборки года */
+function asmHours(w) { const a = (w && w.asm) || {}; return numV(a.fitH) + numV(a.asmH) + numV(a.packH); }
+/* «Готово» на странице «Сборка» (раньше было две галочки — сборка и упаковка) */
+function asmDoneOf(a) { return !!(a && (a.done || (a.done == null && a.asmDone && (a.packDone || !numV(a.packH))))); }
 function asmSum(o, w, asmRates) { return asmHours(w) * rateOfYear(asmRates, o.drawDate); }

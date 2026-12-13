@@ -62,14 +62,14 @@ function renderNav() {
   if (ub) ub.innerHTML = `<div class="u-who"><b>${esc(ME.name || ME.email)}</b> <span>${esc(ROLE_NAMES[r] || '')}${r === 'customer' && ME.customer ? ' · ' + esc(ME.customer) : ''}</span></div>`
     + (staff ? '<a href="documents.html">📁 Документы</a><a href="app.html#telegram" title="Уведомления в Telegram — настраиваются на странице «Токарка»">🔔 Telegram</a>' : '')
     + (r === 'admin' ? '<a href="users.html">👥 Пользователи</a>' : '')
-    + `<button id="themeBtn" onclick="toggleTheme()" title="Светлая / тёмная тема">${document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'}</button>`
+    + `<button id="themeBtn" onclick="toggleTheme()" title="Светлая / тёмная тема">${document.documentElement.dataset.theme === 'dark' ? '☀️ Светлая тема' : '🌙 Тёмная тема'}</button>`
     + '<button onclick="showPw(false)">Пароль</button><button onclick="logout()">Выйти</button>';
 }
 function toggleTheme() {
   const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('pchela_theme', t); } catch (e) {}
-  const b = $('themeBtn'); if (b) b.textContent = t === 'dark' ? '☀️' : '🌙';
+  const b = $('themeBtn'); if (b) b.textContent = t === 'dark' ? '☀️ Светлая тема' : '🌙 Тёмная тема';
 }
 
 /* ---------- Заказы ---------- */

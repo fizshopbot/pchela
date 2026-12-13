@@ -30,7 +30,6 @@
   .page-tabs a { padding: 8px 16px; border-radius: 10px; font-size: 14px; font-weight: 700; text-decoration: none; background: var(--blue-soft); color: var(--blue-dark); }
   .page-tabs a:hover { filter: brightness(.96); }
   .page-tabs a.cur { background: var(--blue); color: #fff; }
-  .h-right { display: flex; flex-direction: column; gap: 10px; width: 290px; }
 
   .stats { display: flex; gap: 14px; flex: 1; justify-content: center; flex-wrap: wrap; margin: 0; }
   .stat { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px 22px; text-align: center; min-width: 96px; box-shadow: 0 1px 2px rgba(30,60,90,.05); }
@@ -56,22 +55,22 @@
   .month-panel .mp-row.total { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 5px; font-weight: 800; }
 
   /* Мини-календарь в шапке */
-  .mini-cal { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(30,60,90,.05); min-width: 250px; }
-  .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .cal-head .month { font-weight: 700; font-size: 14px; }
-  .cal-head button { padding: 2px 10px; font-size: 14px; background: var(--blue-soft); color: var(--blue-dark); border: none; border-radius: 6px; cursor: pointer; }
+  .mini-cal { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; box-shadow: 0 1px 2px rgba(30,60,90,.05); min-width: 240px; }
+  .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+  .cal-head .month { font-weight: 700; font-size: 13.5px; }
+  .cal-head button { padding: 1px 10px; font-size: 14px; background: var(--blue-soft); color: var(--blue-dark); border: none; border-radius: 6px; cursor: pointer; }
   .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; text-align: center; }
-  .cal-grid .dow { font-size: 11px; color: var(--muted); padding: 2px 0; font-weight: 700; }
-  .cal-grid .day { position: relative; font-size: 12px; padding: 4px 0; border-radius: 6px; cursor: default; }
+  .cal-grid .dow { font-size: 10.5px; color: var(--muted); padding: 1px 0; font-weight: 700; }
+  .cal-grid .day { position: relative; font-size: 11.5px; padding: 2px 0 3px; border-radius: 6px; cursor: default; line-height: 1.2; }
   .cal-grid .day.has-due { background: #f0f7ff; }
   .cal-grid .day.other { color: #cbd5e1; }
   .cal-grid .day.today { background: var(--blue); color: #fff; font-weight: 700; }
-  .cal-grid .day .dot { position: absolute; bottom: 1px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; }
+  .cal-grid .day .dot { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; }
   .cal-grid .day .dot.due { background: var(--blue-dark); }
   .cal-grid .day .dot.late { background: var(--danger); }
-  .cal-legend { margin-top: 8px; font-size: 11px; color: var(--muted); display: flex; gap: 10px; justify-content: center; }
+  .cal-legend { margin-top: 5px; font-size: 10.5px; color: var(--muted); display: flex; gap: 10px; justify-content: center; }
   .cal-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
-  .cal-open { display: block; text-align: center; margin-top: 8px; font-size: 12.5px; font-weight: 600; color: var(--blue-dark); text-decoration: none; }
+  .cal-open { display: block; text-align: center; margin-top: 5px; font-size: 12px; font-weight: 600; color: var(--blue-dark); text-decoration: none; }
   .cal-open:hover { text-decoration: underline; }
   tr.main.flash td { animation: rowFlash 2.6s ease-out; }
   @keyframes rowFlash { 0%, 35% { background: #fde68a; } 100% { background: transparent; } }
@@ -139,7 +138,7 @@
   .type-badge.detail { background: var(--blue-soft); color: var(--blue-dark); }
   .type-badge.assembly { background: #fef3c7; color: #92400e; }
 
-  .op-chain { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .op-chain { display: flex; gap: 4px; flex-wrap: nowrap; align-items: center; white-space: nowrap; }
   .op { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #475569; background: #f8fafc; border: 1px dashed #cbd5e1; cursor: pointer; flex-shrink: 0; }
   .op:hover { background: #eef2f7; }
   .op.done { background: var(--blue-soft); color: var(--blue-dark); border: 1px solid #bfdbfe; }
@@ -174,8 +173,27 @@
 .mark-orange { color: #e07b00; }
 .mark-green { color: #0a8a3a; }
 .mark-blue { color: #1565c0; }
+.mark-purple { color: #7c3aed; }
+.mark-grey { color: #6b7280; }
+.mark-red { color: #dc2626; }
 select.mark-select option { color: inherit; font-weight: 600; }
-td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 600; }
+td .mark-black, td .mark-orange, td .mark-green, td .mark-blue, td .mark-purple, td .mark-grey { font-weight: 600; }
+.mark-cell .mark-select { padding: 3px 4px; border: 1px solid var(--border); border-radius: 6px; font-size: inherit; font-weight: 600; background: var(--card); max-width: 150px; }
+.mark-cell .mark-other-input { padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: inherit; max-width: 150px; }
+/* «Готово» */
+.done-cell { text-align: center; white-space: nowrap; }
+.done-chk { width: 18px; height: 18px; cursor: pointer; accent-color: #16a34a; }
+.dpill { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.dpill.ok { background: #dcfce7; color: #15803d; } .dpill.go { background: #fef3c7; color: #b45309; } .dpill.wait { background: #eef2f6; color: var(--muted); font-weight: 500; }
+html[data-theme="dark"] .dpill.ok { background: #14361f; color: #4ade80; } html[data-theme="dark"] .dpill.go { background: #3a2a0c; color: #fbbf24; } html[data-theme="dark"] .dpill.wait { background: #1f2630; }
+/* Строка заказа — на сером фоне, как на «Фрезерке»; итог над деталями */
+#ordersTable > tbody > tr.main > td { background: #f4f7fb; }
+#ordersTable > tbody > tr.main:hover > td { background: #eaf1fa; }
+.spec-table tr.sp-total td { background: #eef2f7; border-bottom: 2px solid var(--border); }
+.status-pill { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+html[data-theme="dark"] #ordersTable > tbody > tr.main > td { background: #12171e; }
+html[data-theme="dark"] #ordersTable > tbody > tr.main:hover > td { background: #1b2230; }
+html[data-theme="dark"] .spec-table tr.sp-total td { background: #1a2029; }
 
   td .actions { display: flex; gap: 6px; flex-wrap: nowrap; }
   .actions button { padding: 5px 10px; font-size: 12px; }
@@ -236,8 +254,7 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   /* Название позиции — одной строкой, без выхода за край таблицы */
   /* Наименование позиции — всегда целиком и в одну строку; ужимаются остальные колонки */
   .spec-table td.spec-name { white-space: nowrap; }
-  .spec-table td.route-cell { min-width: 170px; }
-  .spec-table td.route-cell .part-cur { display: block; margin-top: 3px; }
+  .spec-table td.route-cell { white-space: nowrap; }
   .spec-wrap { overflow-x: auto; }
   .spec-table th { text-align: center; }
   /* Одинаковые зазоры: PDF ↔ «Изм.» ↔ ✕ */
@@ -254,10 +271,12 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
 
 
   /* Аккаунт в шапке и индикатор сохранения */
-  .user-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
-  .user-box .u-who { font-size: 14px; width: 100%; margin-bottom: 2px; }
+  /* Пользователь и кнопки — одним столбцом, между ценами нормочаса и календарём */
+  .user-box { display: flex; flex-direction: column; gap: 5px; align-items: stretch; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; width: 175px; }
+  .user-box .u-who { font-size: 13.5px; line-height: 1.25; margin-bottom: 2px; }
+  .user-box .u-who .u-role { display: block; }
   .user-box .u-role { font-size: 13px; color: var(--muted); }
-  .user-box a, .user-box button { padding: 6px 10px; font-size: 12.5px; border-radius: 8px; text-decoration: none; }
+  .user-box a, .user-box button { padding: 5px 10px; font-size: 12.5px; border-radius: 8px; text-decoration: none; text-align: left; }
   .user-box a { background: var(--blue-soft); color: var(--blue-dark); font-weight: 600; }
   .save-state { font-size: 13px; color: var(--muted); white-space: nowrap; }
   .save-state.ok { color: var(--green-dark); }
@@ -298,7 +317,8 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
     .page-tabs a { padding: 7px 11px; font-size: 13px; }
     .rate-panel { min-width: 0; padding: 12px 14px; }
     .rate-row input { width: 90px; }
-    .h-right { width: 270px; }
+    .user-box { width: 160px; }
+    .mini-cal { min-width: 220px; }
   }
   /* ===================== Телефон ===================== */
   .m-only { display: none; }
@@ -309,7 +329,9 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
     .brand h1 { font-size: 24px; }
     .h-center { width: 100%; flex: none; gap: 8px; }
     .page-tabs a { padding: 6px 10px; font-size: 13px; }
-    .h-right { width: 100%; }
+    .user-box { width: 100%; flex-direction: row; flex-wrap: wrap; }
+    .user-box .u-who { width: 100%; }
+    .user-box .u-who .u-role { display: inline; margin-left: 6px; }
     .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; flex: none; }
     .stat { min-width: 0; padding: 6px 2px; border-radius: 10px; }
     .stat .num { font-size: 18px; }
@@ -369,6 +391,8 @@ td .mark-black, td .mark-orange, td .mark-green, td .mark-blue { font-weight: 60
   html[data-theme="dark"] .mark-orange { color: #fb923c; }
   html[data-theme="dark"] .mark-green { color: #4ade80; }
   html[data-theme="dark"] .mark-blue { color: #60a5fa; }
+  html[data-theme="dark"] .mark-purple { color: #c4b5fd; }
+  html[data-theme="dark"] .mark-grey { color: #9ca3af; }
   html[data-theme="dark"] tr.spec > td { background: #11151c; }
   html[data-theme="dark"] .modal-bg { background: rgba(0, 0, 0, .6); }
   html[data-theme="dark"] .user-box a { color: #cfe0ff; }
@@ -385,11 +409,11 @@ function toggleTheme() {
   var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('pchela_theme', t); } catch (e) {}
-  document.querySelectorAll('.theme-btn').forEach(function (b) { b.textContent = t === 'dark' ? '☀️' : '🌙'; });
+  document.querySelectorAll('.theme-btn').forEach(function (b) { b.textContent = t === 'dark' ? '☀️ Светлая тема' : '🌙 Тёмная тема'; });
   if (typeof fitSpecRows === 'function') fitSpecRows();
 }
 document.addEventListener('DOMContentLoaded', function () {
-  document.querySelectorAll('.theme-btn').forEach(function (b) { b.textContent = document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'; });
+  document.querySelectorAll('.theme-btn').forEach(function (b) { b.textContent = document.documentElement.dataset.theme === 'dark' ? '☀️ Светлая тема' : '🌙 Тёмная тема'; });
 });
 </script>
 </head>
@@ -440,7 +464,15 @@ document.addEventListener('DOMContentLoaded', function () {
     <div class="rate-filter-info" id="rateFilterInfo"></div>
   </section>
 
-  <div class="h-right">
+  <div class="user-box">
+    <div class="u-who"><b id="userName">…</b><span class="u-role" id="userRole"></span></div>
+    <a href="documents.html" class="rw">📁 Документы</a>
+    <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
+    <a href="users.html" id="usersBtn" hidden>👥 Пользователи</a>
+    <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙 Тёмная тема</button>
+    <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
+    <button class="secondary" onclick="logout()">Выйти</button>
+  </div>
   <aside class="mini-cal">
     <div class="cal-head">
       <button onclick="calShift(-1)" title="Предыдущий месяц">‹</button>
@@ -455,16 +487,6 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
     <a href="calendar.html" class="cal-open rw">Открыть календарь сроков →</a>
   </aside>
-  <div class="user-box">
-    <div class="u-who"><b id="userName">…</b> <span class="u-role" id="userRole"></span></div>
-    <a href="documents.html" class="rw">📁 Документы</a>
-    <button class="secondary rw" onclick="openTelegram()" title="Уведомления в Telegram">🔔 Telegram</button>
-    <a href="users.html" id="usersBtn" hidden>👥 Пользователи</a>
-    <button class="secondary theme-btn" onclick="toggleTheme()" title="Светлая / тёмная тема">🌙</button>
-    <button class="secondary" onclick="showPasswordModal(false)">Пароль</button>
-    <button class="secondary" onclick="logout()">Выйти</button>
-  </div>
-  </div>
 
 </header>
 
@@ -525,10 +547,11 @@ document.addEventListener('DOMContentLoaded', function () {
           <th class="sortable" onclick="sortBy('due')">Срок <span class="arrow" id="arr-due"></span></th>
           <th class="sortable c-sum" onclick="sortBy('sum')">Сумма, ₽ <span class="arrow" id="arr-sum"></span></th>
           <th class="sortable c-int" onclick="sortBy('time')">Итого время, ч <span class="arrow" id="arr-time"></span></th>
+          <th>Готово</th>
           <th>Действия</th>
         </tr>
       </thead>
-      <tbody id="ordersBody"><tr><td colspan="12" class="empty">Загрузка…</td></tr></tbody>
+      <tbody id="ordersBody"><tr><td colspan="13" class="empty">Загрузка…</td></tr></tbody>
     </table>
     <div class="empty" id="emptyMsg" hidden>Заказы не найдены</div>
   </section>
@@ -650,28 +673,71 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 
 <datalist id="stdOps">
-  <option>Заготовка</option><option>Токарка</option><option>Фрезерка</option><option>Слесарка</option><option>Сборка</option>
+  <option>Заготовка</option><option>Токарка</option><option>Фрезерка</option><option>Слесарка</option>
 </datalist>
 <datalist id="custList"></datalist>
 
 <script>
-const STD_OPS = ['Заготовка', 'Токарка', 'Фрезерка', 'Слесарка', 'Сборка'];
+const STD_OPS = ['Заготовка', 'Токарка', 'Фрезерка', 'Слесарка'];
+/* Сборка и упаковка ведутся на странице «Сборка» — из маршрутов деталей их убираем.
+   Пройденные операции остаются пройденными. Возвращает true, если что-то поменялось. */
+const DROP_OP = op => /^\s*(сборк|упаков)/i.test(op || '');
+function cleanOps(o) {
+  let changed = false;
+  (o.parts || []).forEach(p => {
+    if (p.type === 'assembly' || !Array.isArray(p.ops) || !p.ops.some(DROP_OP)) return;
+    const cur = +p.curIdx || 0;
+    const keep = p.ops.map((op, i) => [op, i]).filter(([op]) => !DROP_OP(op));
+    p.curIdx = keep.filter(([, i]) => i < cur).length;
+    p.ops = keep.length ? keep.map(([op]) => op) : [...STD_OPS];
+    if (!keep.length) p.curIdx = 0;
+    changed = true;
+  });
+  return changed;
+}
 
 /* ---------- Марки материала (цвета) ---------- */
-const MARK_LIST = ['12Х17', '12Х18Н10Т', '30ХГСА', '40Х13', 'Ст45', 'Л63', 'Капролон', 'Д16Т', 'Фторопласт'];
-const MARK_COLOR = { '12Х17': 'black', '12Х18Н10Т': 'black', '30ХГСА': 'black', '40Х13': 'black', 'Ст45': 'black',
-  'Л63': 'orange', 'Капролон': 'green', 'Д16Т': 'blue', 'Фторопласт': 'green' };
-const MARK_COLOR_LC = Object.fromEntries(Object.entries(MARK_COLOR).map(([k, v]) => [k.toLowerCase(), v]));
-function markClass(v) { return MARK_COLOR_LC[String(v || '').trim().toLowerCase()] || 'black'; }
+/* Цвет надписи — по типу материала:
+   нержавейка — чёрный, конструкционная сталь — фиолетовый, алюминий — синий,
+   латунь/бронза — оранжевый, пластики — зелёный, крепёж и прочее — серый */
+function markClass(v) {
+  const m = String(v || '').trim().toLowerCase();
+  if (!m) return 'black';
+  if (/^(болт|винт|гайк|шайб|пружин|шпильк)/.test(m)) return 'grey';
+  if (/^(д16|амг|ад3|ад0|в95|алюм|al)/.test(m)) return 'blue';
+  if (/^(л6|л5|лс|бр|бронз|латун)/.test(m)) return 'orange';
+  if (/^(капрол|фторопл|ф4|полиур|пэ|пом|zedex|полиам|пп\b|пвх|оргст|текстол)/.test(m)) return 'green';
+  if (/^(12х1[78]|12х18|20х13|30х13|40х13|95х18|aisi|08х18|10х17|14х17|нерж)/.test(m)) return 'black';
+  if (/^(ст|сталь|\d{2}х|\d{2}г|\d{2}хгса|\d{2}хн|\d{2}\b)/.test(m)) return 'purple';
+  return 'black';
+}
+const MARK_ORDER = ['black', 'purple', 'blue', 'orange', 'green', 'grey'];
+/* Список марок — все, что уже встречались в заказах (одинаковые без учёта регистра — одной строкой) */
+let MARK_LIST = [];
+function refreshMarkList() {
+  const cnt = new Map();
+  orders.forEach(o => (o.parts || []).forEach(p => {
+    const m = String(p.mark || '').trim(); if (!m) return;
+    const k = m.toLowerCase(), e = cnt.get(k) || { n: 0, best: m, by: new Map() };
+    e.n++; e.by.set(m, (e.by.get(m) || 0) + 1);
+    e.best = [...e.by.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    cnt.set(k, e);
+  }));
+  MARK_LIST = [...cnt.values()].map(e => e.best)
+    .sort((a, b) => MARK_ORDER.indexOf(markClass(a)) - MARK_ORDER.indexOf(markClass(b)) || a.localeCompare(b, 'ru'));
+}
+const MARK_COLOR = new Proxy({}, { get: (t, k) => markClass(k) });
 function markOptionsHtml(markVal) {
   const known = MARK_LIST.includes(markVal || '');
   const custom = markVal && !known;
+  if (!MARK_LIST.length) refreshMarkList();
   let h = '<option value=""' + (!markVal ? ' selected' : '') + '>—</option>';
   h += MARK_LIST.map(m => '<option value="' + m + '" class="mark-' + MARK_COLOR[m] + '"' + (m === markVal ? ' selected' : '') + '>' + m + '</option>').join('');
   h += '<option value="__other__"' + (custom ? ' selected' : '') + '>другой…</option>';
   return h;
 }
 function markSelectHtml(markVal, selAttrs, otherAttrs) {
+  if (!MARK_LIST.length) refreshMarkList();
   const custom = markVal && !MARK_LIST.includes(markVal);
   const selColor = custom ? 'black' : markClass(markVal);
   return '<span class="mark-wrap">'
@@ -890,6 +956,7 @@ function migrate() {
       }
     });
     delete o.ops; // маршрут заказа больше не используется
+    cleanOps(o);
   });
   save();
 }
@@ -913,7 +980,7 @@ function save() {
   // даты готовности участков и отгрузки — для страницы «Общая»
   const today = new Date(), p2 = n => String(n).padStart(2, '0');
   const todayIso = `${today.getFullYear()}-${p2(today.getMonth() + 1)}-${p2(today.getDate())}`;
-  orders.forEach(o => stampStages(o, todayIso));
+  orders.forEach(o => { cleanOps(o); stampStages(o, todayIso); });
   const d = diffForServer();
   if (d.empty) return;
   const body = { upsert: d.up.map(o => JSON.parse(orderKey(o))), delete: d.del, removeFiles: [] };
@@ -1307,6 +1374,7 @@ function sortArrow(key) { return sortKey === key ? (sortDir === 1 ? '▲' : '▼
 
 /* ---------- Отрисовка ---------- */
 function render() {
+  refreshMarkList();
   const CE = RO ? '' : 'contenteditable';
   const DIS = RO ? 'disabled' : '';
   const q = document.getElementById('search').value.toLowerCase();
@@ -1349,6 +1417,23 @@ function render() {
     + custs.map(c => `<option ${c === curCust ? 'selected' : ''}>${esc(c)}</option>`).join('');
   document.getElementById('custList').innerHTML = custs.map(c => `<option>${esc(c)}</option>`).join('');
 
+  /* Итог заказа над деталями — как строка заказа на «Фрезерке»: на сером фоне суммы столбцов */
+  const orderTotalsRow = o => {
+    const ps = o.parts || [], det = ps.filter(p => p.type !== 'assembly');
+    const qty = ps.reduce((a, p) => a + (+p.qty || 0), 0);
+    const mat = ps.reduce((a, p) => a + (+p.mat || 0) * (+p.qty || 1), 0);
+    const tmin = ps.reduce((a, p) => a + (+p.tmin || 0) * (+p.qty || 1), 0);
+    const totalMat = det.reduce((a, p) => a + (Number(p.len) * Number(p.qty) || 0), 0);
+    return `<tr class="sp-total">
+      <td></td><td class="spec-name"><b>${esc(o.part)}</b> <span class="muted">— итого</span></td>
+      <td><b>${qty}</b></td><td><span class="status-pill ${statusClass(o.status)}">${esc(o.status)}</span></td>
+      <td><div class="progress-wrap">${progressHtml(orderPercent(o), true)}</div></td>
+      <td class="c-int" title="Материал/кооп × кол-во"><b>${fmtMoney(mat)}</b></td>
+      <td class="c-int" title="Тшт × кол-во, мин"><b>${Math.round(tmin).toLocaleString('ru-RU')}</b></td>
+      <td class="c-sum"></td><td class="c-sum"><b>${fmtMoney(orderSum(o))}</b></td>
+      <td></td><td></td><td></td><td><b>${totalMat ? Math.ceil(totalMat * 10) / 10 : ''}</b></td>
+      <td class="done-cell">${doneHtml(o)}</td><td></td></tr>`;
+  };
   const rowHtml = (o, idx) => {
     const late = !CLOSED.includes(o.status) && o.due && localDate(o.due) < new Date(todayStr);
     const dl = daysLeft(o.due);
@@ -1372,16 +1457,18 @@ function render() {
       <td class="nowrap ${late ? 'late' : ''}">${dateCellHtml(o.due, 'due', o.id)}${late ? ' ⚠' : ''}${dlHtml}</td>
       <td class="money c-sum">${fmtMoney(orderSum(o))}</td>
       <td class="hours c-int">${fmtHours(orderTime(o))}</td>
+      <td class="done-cell">${doneHtml(o)}</td>
       <td><div class="actions">
         <button class="btn-pdf" onclick="exportSpecPdf(${o.id})" title="Спецификация PDF">PDF</button>
         <button class="btn-edit rw" onclick="showHistory(${o.id})" title="История изменений">🕓</button><button class="btn-edit rw" onclick="editOrder(${o.id})">Изм.</button>
         <button class="btn-edit rw" onclick="removeOrder(${o.id})" title="Удалить заказ">✕</button>
       </div></td>
     </tr>` +
-    (o._open && o.parts ? `<tr class="spec"><td colspan="12">
+    (o._open && o.parts ? `<tr class="spec"><td colspan="13">
       <div class="spec-wrap"><table class="spec-table">
-        <thead><tr><th class="num-col">№</th><th>Позиция<br>спецификации</th><th>Кол-во, шт.</th><th>${RO ? 'Операции' : 'Операции<br>(ЛКМ — текущая, ПКМ — удалить)'}</th><th>Прогресс</th><th class="c-int">Материал/<br>кооп, ₽</th><th class="c-int">Тшт, мин</th><th class="c-sum">Стоимость,<br>за ед., ₽</th><th class="c-sum">Сумма, ₽</th><th>Марка<br>материала</th><th>Диаметр<br>детали, мм</th><th>Длина<br>детали, мм</th><th>Итого<br>материала, мм</th><th>${RO ? 'Чертёж' : 'Чертёж / PDF'}</th></tr></thead>
+        <thead><tr><th class="num-col">№</th><th>Деталь</th><th>Кол-во, шт.</th><th>${RO ? 'Операции' : 'Операции<br>(ЛКМ — текущая, ПКМ — удалить)'}</th><th>Прогресс</th><th class="c-int">Материал/<br>кооп, ₽</th><th class="c-int">Тшт, мин</th><th class="c-sum">Стоимость,<br>за ед., ₽</th><th class="c-sum">Сумма, ₽</th><th>Марка<br>материала</th><th>Диаметр<br>детали, мм</th><th>Длина<br>детали, мм</th><th>Итого<br>материала, мм</th><th>Готово</th><th>${RO ? 'Чертёж' : 'Чертёж / PDF'}</th></tr></thead>
         <tbody>
+        ${orderTotalsRow(o)}
         ${o.parts.map((p, i) => {
           const done = partDone(o, p);
           const isAsm = p.type === 'assembly';
@@ -1405,20 +1492,23 @@ function render() {
             <td class="num-col">${i + 1}</td>
             <td class="spec-name" title="${esc(p.name)}"><span ${CE} data-f="sp-name" data-id="${o.id}" data-i="${i}">${esc(p.name)}</span> <span class="type-badge ${isAsm ? 'assembly' : 'detail'}">${isAsm ? 'Сборка' : 'Деталь'}</span></td>
             <td><span ${CE} class="editable-qty" data-f="sp-qty" data-id="${o.id}" data-i="${i}">${esc(p.qty)}</span></td>
-            <td class="route-cell"><span class="op-chain">${pOps}</span> <span class="part-cur">→ сейчас: <b>${esc(cur)}</b></span></td>
+            <td class="route-cell" title="Сейчас: ${esc(cur)}"><span class="op-chain">${pOps}</span></td>
             <td><div class="progress-wrap">${progressHtml(partPercent(o, p), true)}</div></td>
             <td class="c-int"><span ${CE} data-f="sp-mat" data-id="${o.id}" data-i="${i}">${esc(p.mat || 0)}</span></td>
             <td class="c-int"><span ${CE} data-f="sp-tmin" data-id="${o.id}" data-i="${i}">${esc(p.tmin || 0)}</span></td>
             <td class="c-sum">${isAsm ? '—' : fmtMoney(unitCost(o, p))}</td>
             <td class="c-sum">${fmtMoney(partSum(o, p))}</td>
-            <td><span ${CE} data-f="sp-mark" data-id="${o.id}" data-i="${i}" class="mark-${markClass(p.mark)}">${esc(p.mark || '—')}</span></td>
+            <td class="mark-cell">${RO ? `<span class="mark-${markClass(p.mark)}">${esc(p.mark || '—')}</span>`
+              : markSelectHtml(p.mark || '', `onchange="onMarkSelect(this); setPartMark(${o.id}, ${i}, this)"`, ` onchange="setPartMark(${o.id}, ${i}, this.parentElement.querySelector('select'))"`)}</td>
             <td><span ${CE} data-f="sp-dia" data-id="${o.id}" data-i="${i}">${esc(p.dia || '')}</span></td>
             <td><span ${CE} data-f="sp-len" data-id="${o.id}" data-i="${i}">${esc(p.len || '')}</span></td>
             <td>${totalMat ? totalMat : '—'}</td>
+            <td class="done-cell"><input type="checkbox" class="done-chk" ${done ? 'checked' : ''} ${RO || ['Отгружено', 'Оплачено'].includes(o.status) ? 'disabled' : ''}
+              onchange="setPartDone(${o.id}, ${i}, this.checked)" title="Деталь готова — все операции пройдены"></td>
             <td class="nowrap pdf-cell">${pdfBtn}<button class="mini-btn rw" onclick="openPartModal(${o.id}, ${i})" title="Редактировать позицию и её маршрут">Изм.</button><button class="mini-btn rw" onclick="delPart(${o.id}, ${i})" title="Удалить позицию">✕</button></td>
           </tr>`;
         }).join('')}
-        <tr class="rw"><td colspan="14"><button class="mini-btn" onclick="addPart(${o.id})">+ позиция</button></td></tr>
+        <tr class="rw"><td colspan="15"><button class="mini-btn" onclick="addPart(${o.id})">+ позиция</button></td></tr>
         </tbody>
       </table></div>
       <div class="hint rw">Маршрут операций задаётся каждой детали отдельно (кнопка «Изм.» у позиции). У сборок маршрута нет — завершение отмечается кнопкой «собрать». Ставка нормочаса берётся по году даты чертежей.</div>
@@ -1447,7 +1537,7 @@ function render() {
       const open = !!q || groupOpen(k, latest); // при поиске по тексту — всё раскрыто, иначе как настроено
       const label = k === 'none' ? 'Без даты' : `${MONTHS_FULL[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
       const sum = list.reduce((a, o) => a + orderSum(o), 0), hrs = list.reduce((a, o) => a + orderTime(o), 0);
-      const head = `<tr class="grp" onclick="toggleGroup('${k}')"><td colspan="12"><span class="grp-arrow">${open ? '▾' : '▸'}</span>`
+      const head = `<tr class="grp" onclick="toggleGroup('${k}')"><td colspan="13"><span class="grp-arrow">${open ? '▾' : '▸'}</span>`
         + `<b>${label}</b><span class="grp-meta">${list.length} ${plural(list.length, 'заказ', 'заказа', 'заказов')}`
         + `<span class="c-sum"> · ${fmtMoney(sum)} ₽</span><span class="c-int"> · ${fmtHours(hrs)} ч</span></span></td></tr>`;
       return head + (open ? list.map(o => rowHtml(o, n++)).join('') : (n += list.length, ''));
@@ -1596,6 +1686,37 @@ function delPartOpRight(e, orderId, partIdx, opIdx) {
   save(); render();
 }
 /* Сборка: отметка о завершении */
+/* «Готово» у заказа: сколько деталей готово */
+function doneHtml(o) {
+  const ps = o.parts || [];
+  if (!ps.length) return '<span class="muted">—</span>';
+  const d = ps.filter(p => partDone(o, p)).length;
+  return d === ps.length ? '<span class="dpill ok">готово</span>' : `<span class="dpill ${d ? 'go' : 'wait'}">${d} / ${ps.length}</span>`;
+}
+/* Галочка «готово» у детали: все операции пройдены (сняли — вернулась на последнюю операцию) */
+function setPartDone(orderId, partIdx, on) {
+  if (RO) return;
+  const o = orders.find(x => x.id === orderId);
+  if (!o || ['Отгружено', 'Оплачено'].includes(o.status)) return;
+  const p = o.parts[partIdx];
+  if (p.type === 'assembly') p.asmDone = on;
+  else { const n = (p.ops || []).length; p.curIdx = on ? n : Math.max(0, n - 1); }
+  syncStatus(o);
+  save(); render();
+}
+/* Марка материала — выбором из списка (или своя) */
+function setPartMark(orderId, partIdx, sel) {
+  if (RO) return;
+  const o = orders.find(x => x.id === orderId); if (!o) return;
+  if (sel.value === '__other__') {
+    const other = sel.parentElement.querySelector('.mark-other-input');
+    if (!other.value.trim()) return; // ждём, пока впишут свою
+  }
+  const v = markFromSelect(sel);
+  if ((o.parts[partIdx].mark || '') === v) return;
+  o.parts[partIdx].mark = v;
+  save(); render();
+}
 function toggleAsm(orderId, partIdx) {
   if (RO) return;
   const o = orders.find(x => x.id === orderId);
@@ -2515,7 +2636,7 @@ load().then(() => { render(); setSaveState('ok'); if (ME.mustChange) showPasswor
       return;
     }
     document.getElementById('ordersBody').innerHTML =
-      `<tr><td colspan="12" class="load-err">Не удалось загрузить заказы: ${esc(errText(e))}<br><br>`
+      `<tr><td colspan="13" class="load-err">Не удалось загрузить заказы: ${esc(errText(e))}<br><br>`
       + `<button onclick="location.reload()">Повторить</button></td></tr>`;
   });
 </script>
