@@ -106,7 +106,8 @@
 <datalist id="custList"></datalist>
 
 <script>
-let orders = [], WORK = new Map(), rates = {}, yearSel = null, groupState = {}, lastLoad = 0;
+let orders = [], WORK = new Map(), rates = {}, yearSel = String(new Date().getFullYear()), groupState = {}, lastLoad = 0; // всегда один год: текущий, прошлые — кликом
+const hasArea = o => Array.isArray(o.areas) && o.areas.includes('asm'); // отмечено «Сборка» при создании заказа
 try { groupState = JSON.parse(localStorage.getItem('pchela_asm_groups') || '{}'); } catch (e) {}
 const work = id => { if (!WORK.has(id)) WORK.set(id, { mill: [], asm: {} }); const w = WORK.get(id); if (!w.asm || typeof w.asm !== 'object') w.asm = {}; return w; };
 const hasAsmOps = o => (o.parts || []).some(p => p.type === 'assembly' || (p.ops || []).some(x => /слесар|сборк|упаков/i.test(x)));
@@ -156,8 +157,7 @@ function renderRates() {
   const ys = yearsList();
   $('rateRows').innerHTML = ys.map(y => `<div class="rate-row"><span class="y${y === yearSel ? ' on' : ''}" onclick="setYear('${y}')" title="Показать только ${y} год">${y}</span>`
     + `<input data-y="${y}" value="${rates[y] ?? ''}" ${canEditRates() ? '' : 'readonly'} placeholder="не задана" inputmode="decimal"></div>`).join('');
-  $('rateInfo').innerHTML = yearSel ? `Показан ${yearSel} год · <a href="#" onclick="setYear('${yearSel}');return false">показать все</a>`
-    : (canEditRates() ? '' : 'Цену меняет администратор или токарь');
+  $('rateInfo').innerHTML = `показаны заказы ${yearSel} года` + (canEditRates() ? '' : ' · цену меняет администратор или токарь');
   $('rateRows').querySelectorAll('input').forEach(i => i.addEventListener('change', () => {
     const v = i.value.trim().replace(',', '.');
     if (v === '') delete rates[i.dataset.y]; else rates[i.dataset.y] = numV(v);
@@ -169,9 +169,9 @@ function listed() {
   return orders.filter(o => {
     const w = WORK.get(o.id);
     // по умолчанию: заказы с вписанными часами + незакрытые, где сборка/упаковка есть в маршруте деталей
-    if (!all && !hasAsmData(w) && !(hasAsmOps(o) && !SHIPPED.includes(o.status))) return false;
+    if (!all && !hasAsmData(w) && !hasArea(o) && !(hasAsmOps(o) && !SHIPPED.includes(o.status))) return false;
     if (c && o.customer !== c) return false;
-    if (yearSel && !(o.drawDate || '').startsWith(yearSel)) return false;
+    if (((o.drawDate || '').slice(0, 4) || String(new Date().getFullYear())) !== yearSel) return false;
     if (q && !`${o.part} ${o.customer || ''} ${(w && w.asm && w.asm.note) || ''}`.toLowerCase().includes(q)) return false;
     return true;
   }).sort((a, b) => (a.drawDate || '').localeCompare(b.drawDate || '') || a.id - b.id);
@@ -214,7 +214,7 @@ function render() {
     ['Всего часов', num2(sumH('fitH') + sumH('asmH') + sumH('packH'))],
     ['Сумма', money(withH.reduce((s, o) => s + asmSum(o, WORK.get(o.id), rates), 0)) + ' ₽'],
   ].map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="num">${v}</div></div>`).join('');
-  const fActive = !!($('fSearch').value.trim() || $('fCust').value || yearSel);
+  const fActive = !!($('fSearch').value.trim() || $('fCust').value);
   $('shown').innerHTML = `В списке: <b>${rows.length}</b>`;
   const by = new Map();
   rows.forEach(o => { const k = (o.drawDate || '').slice(0, 7) || 'none'; if (!by.has(k)) by.set(k, []); by.get(k).push(o); });
@@ -273,7 +273,7 @@ async function exportXlsx() {
       nv(a.fitH), nv(a.asmH), nv(a.packH), asmHours(w) || '', asmHours(w) ? Math.round(asmSum(o, w, rates)) : '',
       asmDoneOf(a) ? 'да' : '', a.note || ''];
   });
-  try { await saveXlsx(`Сборка ${yearSel || 'все годы'}.xlsx`, 'Сборка', XL_HEAD, rows, [11, 16, 44, 8, 11, 10, 11, 9, 12, 8, 24]); }
+  try { await saveXlsx(`Сборка ${yearSel}.xlsx`, 'Сборка', XL_HEAD, rows, [11, 16, 44, 8, 11, 10, 11, 9, 12, 8, 24]); }
   catch (e) { alert(errText(e)); }
 }
 async function downloadTemplate() {
@@ -298,7 +298,7 @@ async function importXlsx(inp) {
       if (!name) { skipped++; continue; }
       const cust = String(col(r, 'заказчик')).trim();
       let o = findOrder(orders, name, cust);
-      if (!o) { o = await insertOrder(orders, { customer: cust, part: name, drawDate: xDate(col(r, 'дата')) || todayIso() }); created++; }
+      if (!o) { o = await insertOrder(orders, { customer: cust, part: name, drawDate: xDate(col(r, 'дата')) || todayIso(), areas: ['asm'] }); created++; }
       const a = work(o.id).asm;
       const h0 = col(r, 'слесар'), h1 = col(r, 'сборк'), h2 = col(r, 'упаков'), q = col(r, 'кол');
       if (h0 !== '') a.fitH = numV(h0);
@@ -328,11 +328,11 @@ async function createOrder() {
   const name = $('nName').value.trim();
   if (!name) { $('nErr').textContent = 'Укажите наименование'; return; }
   let o;
-  try { o = await insertOrder(orders, { customer: $('nCust').value.trim(), part: name, drawDate: $('nDate').value || todayIso(), due: $('nDue').value || '' }); }
+  try { o = await insertOrder(orders, { customer: $('nCust').value.trim(), part: name, drawDate: $('nDate').value || todayIso(), due: $('nDue').value || '', areas: ['asm'] }); }
   catch (e) { $('nErr').textContent = 'Не получилось: ' + errText(e); return; }
   const id = o.id;
   $('newBg').classList.remove('open');
-  $('fSearch').value = ''; $('fCust').value = ''; yearSel = null; // чтобы новый заказ точно был виден
+  $('fSearch').value = ''; $('fCust').value = ''; yearSel = (o.drawDate || '').slice(0, 4) || yearSel; // чтобы новый заказ точно был виден
   groupState[o.drawDate.slice(0, 7)] = true; saveGroups();
   work(id).asm = { qty: '', fitH: '', asmH: '', packH: '', note: '' };
   $('fAll').checked = true;
@@ -349,7 +349,7 @@ function foldAll() {
   saveGroups(); render();
 }
 function saveGroups() { try { localStorage.setItem('pchela_asm_groups', JSON.stringify(groupState)); } catch (e) {} }
-function setYear(y) { yearSel = yearSel === y ? null : y; render(); }
+function setYear(y) { yearSel = y; render(); } // всегда один год
 function fillCustomers() {
   const cur = $('fCust').value;
   const cs = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));

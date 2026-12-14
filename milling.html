@@ -118,7 +118,8 @@ function markSel(m, a) {
     + `<option value="__other__" class="mk-black"${other ? ' selected' : ''}>Другой…</option></select>`
     + `<input class="w-m mk-black" ${a} data-f="mark" value="${other ? esc(v) : ''}" placeholder="какой?"${other ? '' : ' hidden'}></span>`;
 }
-let orders = [], WORK = new Map(), rates = {}, yearSel = null, groupState = {}, lastLoad = 0;
+let orders = [], WORK = new Map(), rates = {}, yearSel = String(new Date().getFullYear()), groupState = {}, lastLoad = 0; // всегда один год: текущий, прошлые — кликом
+const hasArea = o => Array.isArray(o.areas) && o.areas.includes('mill'); // отмечено «Фрезерка» при создании заказа
 try { groupState = JSON.parse(localStorage.getItem('pchela_mill_groups') || '{}'); } catch (e) {}
 const work = id => { if (!WORK.has(id)) WORK.set(id, { mill: [], asm: {} }); return WORK.get(id); };
 const hasMillOps = o => (o.parts || []).some(p => p.type !== 'assembly' && (p.ops || []).some(x => /фрез/i.test(x)));
@@ -167,8 +168,7 @@ function renderRates() {
   const ys = yearsList();
   $('rateRows').innerHTML = ys.map(y => `<div class="rate-row"><span class="y${y === yearSel ? ' on' : ''}" onclick="setYear('${y}')" title="Показать только ${y} год">${y}</span>`
     + `<input data-y="${y}" value="${rates[y] ?? ''}" ${canEditRates() ? '' : 'readonly'} placeholder="не задана" inputmode="decimal"></div>`).join('');
-  $('rateInfo').innerHTML = yearSel ? `Показан ${yearSel} год · <a href="#" onclick="setYear('${yearSel}');return false">показать все</a>`
-    : (canEditRates() ? '' : 'Цену меняет администратор или токарь');
+  $('rateInfo').innerHTML = `показаны заказы ${yearSel} года` + (canEditRates() ? '' : ' · цену меняет администратор или токарь');
   $('rateRows').querySelectorAll('input').forEach(i => i.addEventListener('change', () => {
     const v = i.value.trim().replace(',', '.');
     if (v === '') delete rates[i.dataset.y]; else rates[i.dataset.y] = numV(v);
@@ -180,9 +180,9 @@ function listed() {
   return orders.filter(o => {
     const w = WORK.get(o.id), has = w && w.mill.length;
     // по умолчанию: заказы с позициями фрезерки + незакрытые, где фреза есть в маршруте деталей
-    if (!all && !has && !(hasMillOps(o) && !SHIPPED.includes(o.status))) return false;
+    if (!all && !has && !hasArea(o) && !(hasMillOps(o) && !SHIPPED.includes(o.status))) return false;
     if (c && o.customer !== c) return false;
-    if (yearSel && !(o.drawDate || '').startsWith(yearSel)) return false;
+    if (((o.drawDate || '').slice(0, 4) || String(new Date().getFullYear())) !== yearSel) return false;
     if (q) {
       const txt = [o.part, o.customer, ...((w && w.mill) || []).flatMap(m => [m.name, m.mark])].join(' ').toLowerCase();
       if (!txt.includes(q)) return false;
@@ -250,7 +250,7 @@ function render() {
     ['Погонных метров', num2(withMill.reduce((s, o) => s + millLen(WORK.get(o.id)), 0))],
     ['Сумма', money(sumAll) + ' ₽'],
   ].map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="num">${v}</div></div>`).join('');
-  const fActive = !!($('fSearch').value.trim() || $('fCust').value || yearSel);
+  const fActive = !!($('fSearch').value.trim() || $('fCust').value);
   $('shown').innerHTML = `В списке: <b>${rows.length}</b>`;
 
   const by = new Map();
@@ -328,7 +328,7 @@ async function exportXlsx() {
     list.forEach(m => rows.push([...base, m.name || '', nv(m.mat), nv(m.qty), nv(m.len), m.mark || '', nv(m.thick),
       Math.round(millPosUnit(o, m, rates)), Math.round(millPosSum(o, m, rates)), m.done ? 'да' : '']));
   });
-  try { await saveXlsx(`Фрезерка ${yearSel || 'все годы'}.xlsx`, 'Фрезерка', XL_HEAD, rows, [11, 16, 34, 28, 13, 10, 12, 14, 10, 14, 12, 8]); }
+  try { await saveXlsx(`Фрезерка ${yearSel}.xlsx`, 'Фрезерка', XL_HEAD, rows, [11, 16, 34, 28, 13, 10, 12, 14, 10, 14, 12, 8]); }
   catch (e) { alert(errText(e)); }
 }
 async function downloadTemplate() {
@@ -354,7 +354,7 @@ async function importXlsx(inp) {
       if (!name) { skipped++; continue; }
       const cust = String(col(r, 'заказчик')).trim();
       let o = findOrder(orders, name, cust);
-      if (!o) { o = await insertOrder(orders, { customer: cust, part: name, drawDate: xDate(col(r, 'дата')) || todayIso() }); created++; }
+      if (!o) { o = await insertOrder(orders, { customer: cust, part: name, drawDate: xDate(col(r, 'дата')) || todayIso(), areas: ['mill'] }); created++; }
       const matV = col(r, 'материал');
       const m = { name: String(col(r, 'деталь')).trim(), mat: matV === '' ? '' : numV(matV),
         qty: col(r, 'кол') === '' ? '' : numV(col(r, 'кол')), len: col(r, 'пог') === '' ? '' : numV(col(r, 'пог')),
@@ -386,11 +386,11 @@ async function createOrder() {
   const name = $('nName').value.trim();
   if (!name) { $('nErr').textContent = 'Укажите наименование'; return; }
   let o;
-  try { o = await insertOrder(orders, { customer: $('nCust').value.trim(), part: name, drawDate: $('nDate').value || todayIso(), due: $('nDue').value || '' }); }
+  try { o = await insertOrder(orders, { customer: $('nCust').value.trim(), part: name, drawDate: $('nDate').value || todayIso(), due: $('nDue').value || '', areas: ['mill'] }); }
   catch (e) { $('nErr').textContent = 'Не получилось: ' + errText(e); return; }
   const id = o.id;
   $('newBg').classList.remove('open');
-  $('fSearch').value = ''; $('fCust').value = ''; yearSel = null; // чтобы новый заказ точно был виден
+  $('fSearch').value = ''; $('fCust').value = ''; yearSel = (o.drawDate || '').slice(0, 4) || yearSel; // чтобы новый заказ точно был виден
   groupState[o.drawDate.slice(0, 7)] = true; saveGroups();
   addPos(id);
 }
@@ -405,7 +405,7 @@ function foldAll() {
   saveGroups(); render();
 }
 function saveGroups() { try { localStorage.setItem('pchela_mill_groups', JSON.stringify(groupState)); } catch (e) {} }
-function setYear(y) { yearSel = yearSel === y ? null : y; render(); }
+function setYear(y) { yearSel = y; render(); } // всегда один год
 function fillCustomers() {
   const cur = $('fCust').value;
   const cs = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));

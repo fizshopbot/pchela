@@ -22,7 +22,10 @@
   body { background: var(--bg); color: var(--text); }
 
   /* Шапка: бренд + статусы + нормочасы + календарь в одной строке */
-  header { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; box-shadow: 0 1px 4px rgba(30,60,90,.06); }
+  header { background: var(--card); padding: 16px 28px; display: flex; align-items: stretch; gap: 20px; flex-wrap: wrap; box-shadow: 0 1px 4px rgba(30,60,90,.06); }
+  header > .brand, header > .h-center { align-self: center; }
+  /* Цены нормочаса, пользователь и календарь — одной высоты */
+  header > .rate-panel, header > .user-box, header > .mini-cal { align-self: stretch; }
   .brand { display: flex; align-items: center; gap: 12px; }
   .brand h1 { font-size: 32px; font-weight: 800; color: var(--blue-dark); letter-spacing: .3px; }
   .h-center { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: 0; }
@@ -31,14 +34,16 @@
   .page-tabs a:hover { filter: brightness(.96); }
   .page-tabs a.cur { background: var(--blue); color: #fff; }
 
-  .stats { display: flex; gap: 14px; flex: 1; justify-content: center; flex-wrap: wrap; margin: 0; }
-  .stat { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px 22px; text-align: center; min-width: 96px; box-shadow: 0 1px 2px rgba(30,60,90,.05); }
-  .stat .num { font-size: 26px; font-weight: 800; color: var(--blue-dark); }
-  .stat .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+  /* Статусы — всегда в одну строку: окошки ужимаются */
+  .stats { display: flex; gap: 8px; justify-content: center; flex-wrap: nowrap; margin: 0; width: 100%; }
+  .stat { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 8px 6px; text-align: center; flex: 1 1 0; min-width: 0; max-width: 130px; box-shadow: 0 1px 2px rgba(30,60,90,.05); }
+  .stat .num { font-size: clamp(17px, 1.45vw, 26px); font-weight: 800; color: var(--blue-dark); }
+  .stat .lbl { font-size: clamp(10px, .68vw, 12px); color: var(--muted); margin-top: 3px; line-height: 1.15; }
   .stat.warn .num { color: var(--danger); }
 
   /* Панель нормочасов */
-  .rate-panel { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; box-shadow: 0 1px 2px rgba(30,60,90,.05); min-width: 230px; }
+  .rate-panel { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; box-shadow: 0 1px 2px rgba(30,60,90,.05); min-width: 230px; display: flex; flex-direction: column; justify-content: center; }
+  .rate-panel { max-width: 250px; } .rate-panel .ttl { line-height: 1.3; }
   .rate-panel .ttl { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
   .rate-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
   .rate-row:last-child { margin-bottom: 0; }
@@ -272,11 +277,11 @@ html[data-theme="dark"] .spec-table tr.sp-total td { background: #1a2029; }
 
   /* Аккаунт в шапке и индикатор сохранения */
   /* Пользователь и кнопки — одним столбцом, между ценами нормочаса и календарём */
-  .user-box { display: flex; flex-direction: column; gap: 5px; align-items: stretch; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; width: 175px; }
+  .user-box { display: flex; flex-direction: column; gap: 4px; align-items: stretch; justify-content: space-between; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; width: 175px; }
   .user-box .u-who { font-size: 13.5px; line-height: 1.25; margin-bottom: 2px; }
   .user-box .u-who .u-role { display: block; }
   .user-box .u-role { font-size: 13px; color: var(--muted); }
-  .user-box a, .user-box button { padding: 5px 10px; font-size: 12.5px; border-radius: 8px; text-decoration: none; text-align: left; }
+  .user-box a, .user-box button { padding: 4px 10px; font-size: 12.5px; border-radius: 8px; text-decoration: none; text-align: left; }
   .user-box a { background: var(--blue-soft); color: var(--blue-dark); font-weight: 600; }
   .save-state { font-size: 13px; color: var(--muted); white-space: nowrap; }
   .save-state.ok { color: var(--green-dark); }
@@ -309,10 +314,9 @@ html[data-theme="dark"] .spec-table tr.sp-total td { background: #1a2029; }
     header { padding: 14px 18px; gap: 16px; }
     .brand svg { width: 56px; height: 56px; }
     .brand h1 { font-size: 26px; }
-    .stats { gap: 8px; }
-    .stat { padding: 8px 10px; min-width: 78px; }
-    .stat .num { font-size: 21px; }
-    .stat .lbl { font-size: 11px; }
+    .stats { gap: 4px; }
+    .stat { padding: 6px 3px; }
+    .stat .lbl { font-size: 10px; overflow-wrap: anywhere; hyphens: auto; }
     .page-tabs { gap: 6px; }
     .page-tabs a { padding: 7px 11px; font-size: 13px; }
     .rate-panel { min-width: 0; padding: 12px 14px; }
@@ -329,7 +333,7 @@ html[data-theme="dark"] .spec-table tr.sp-total td { background: #1a2029; }
     .brand h1 { font-size: 24px; }
     .h-center { width: 100%; flex: none; gap: 8px; }
     .page-tabs a { padding: 6px 10px; font-size: 13px; }
-    .user-box { width: 100%; flex-direction: row; flex-wrap: wrap; }
+    .user-box { width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
     .user-box .u-who { width: 100%; }
     .user-box .u-who .u-role { display: inline; margin-left: 6px; }
     .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; flex: none; }
@@ -772,7 +776,14 @@ const STATUSES = ['В работе', 'Ожидание', 'Остановлен',
 const CLOSED = ['Готов к отгрузке', 'Отгружено', 'Оплачено'];
 let orders = [];
 let rates = {};
-let yearFilter = null;
+const CUR_YEAR = new Date().getFullYear();
+let yearFilter = CUR_YEAR;   // всегда показан один год: текущий, прошлые — кликом по году
+let withCarry = false;       // + незакрытые заказы прошлых лет
+/* На «Токарке» — заказы с токаркой (старые заказы без отметки участков — тоже) */
+const isTurnOrder = o => !Array.isArray(o.areas) || o.areas.includes('turn');
+const inYear = o => (yearOf(o.drawDate) || CUR_YEAR) === yearFilter   // без даты — считаем текущим годом
+  || (withCarry && yearFilter === CUR_YEAR && yearOf(o.drawDate) && yearOf(o.drawDate) < CUR_YEAR && !CLOSED.includes(o.status));
+const carryCount = () => orders.filter(o => isTurnOrder(o) && yearOf(o.drawDate) < CUR_YEAR && !CLOSED.includes(o.status)).length;
 let monthFilter = null; // 1..12, null — все месяцы
 let editId = null;
 let draftParts = [];
@@ -1325,7 +1336,9 @@ function renderRates() {
     const yEl = document.getElementById('y-' + y);
     if (yEl) yEl.classList.toggle('on', yearFilter === y);
   });
-  document.getElementById('rateFilterInfo').textContent = yearFilter ? `показаны заказы ${yearFilter} года` : '';
+  const carry = yearFilter === CUR_YEAR ? carryCount() : 0;
+  document.getElementById('rateFilterInfo').innerHTML = `показаны заказы ${yearFilter} года`
+    + (carry ? `<br><a href="#" onclick="withCarry = !withCarry; render(); return false">${withCarry ? 'скрыть' : 'показать'} незакрытые прошлых лет (${carry})</a>` : '');
   renderMonthPanel();
 }
 /* Панель месяцев: при клике на год — список месяцев и сумма заказов каждого месяца */
@@ -1360,7 +1373,7 @@ function buildYearChart(sums) {
   }).join('') + `</div>`;
 }
 function toggleYearFilter(y) {
-  yearFilter = (yearFilter === y) ? null : y;
+  yearFilter = y; // всегда один год
   render();
 }
 
@@ -1383,7 +1396,8 @@ function render() {
   const fm = document.getElementById('filterMonth').value;
 
   let rows = orders.filter(o => {
-    if (yearFilter && yearOf(o.drawDate) !== yearFilter) return false;
+    if (!isTurnOrder(o)) return false;
+    if (yearFilter && !inYear(o)) return false;
     if (fm && monthOf(o.drawDate) !== +fm) return false;
     if (q && !((o.part || '').toLowerCase().includes(q) || (o.customer || '').toLowerCase().includes(q)
       || o.parts.some(p => (p.name || '').toLowerCase().includes(q) || (p.mark || '').toLowerCase().includes(q)))) return false;
@@ -1516,9 +1530,10 @@ function render() {
   };
 
   // Сколько показано — чтобы было видно, что фильтр сработал
-  const filtersActive = !!(q || fs || fc || fm || yearFilter);
-  document.getElementById('shownInfo').innerHTML = filtersActive
-    ? `Показано <b>${rows.length}</b> из ${orders.length}` : `Всего: <b>${orders.length}</b>`;
+  const filtersActive = !!(q || fs || fc || fm || yearFilter !== CUR_YEAR);
+  const yearTotal = orders.filter(o => isTurnOrder(o) && inYear(o)).length;
+  document.getElementById('shownInfo').innerHTML = (q || fs || fc || fm)
+    ? `Показано <b>${rows.length}</b> из ${yearTotal}` : `За ${yearFilter}: <b>${yearTotal}</b>`;
   document.getElementById('resetFilters').hidden = !filtersActive;
 
   if (!GROUP) {
@@ -1544,14 +1559,16 @@ function render() {
     }).join('');
   }
 
-  const cnt = s => orders.filter(o => o.status === s).length;
-  document.getElementById('stTotal').textContent = orders.length;
+  // статусы — за показанный год
+  const yo = orders.filter(o => isTurnOrder(o) && inYear(o));
+  const cnt = s => yo.filter(o => o.status === s).length;
+  document.getElementById('stTotal').textContent = yo.length;
   document.getElementById('stRun').textContent   = cnt('В работе');
   document.getElementById('stHold').textContent  = cnt('Остановлен');
   document.getElementById('stReady').textContent = cnt('Готов к отгрузке');
   document.getElementById('stShip').textContent  = cnt('Отгружено');
   document.getElementById('stPaid').textContent  = cnt('Оплачено');
-  document.getElementById('stLate').textContent  = orders.filter(o =>
+  document.getElementById('stLate').textContent  = yo.filter(o =>
     !CLOSED.includes(o.status) && o.due && localDate(o.due) < new Date(todayStr)).length;
 
   if (!RO) { bindInlineEdit(); bindDateCells(); }
@@ -1598,7 +1615,7 @@ function toggleGrouping() {
 }
 function resetFilters() {
   ['search', 'filterStatus', 'filterCust', 'filterMonth'].forEach(id => { document.getElementById(id).value = ''; });
-  yearFilter = null;
+  yearFilter = CUR_YEAR; withCarry = false;
   render();
 }
 
@@ -2555,7 +2572,7 @@ function focusOrderFromHash() {
   const o = orders.find(x => String(x.id) === id);
   if (!o) { alert('Этот заказ не найден — возможно, его удалили.'); return; }
   ['search', 'filterStatus', 'filterCust', 'filterMonth'].forEach(f => { document.getElementById(f).value = ''; });
-  yearFilter = null;
+  yearFilter = yearOf(o.drawDate) || CUR_YEAR;
   if (GROUP) { groupState[(o.drawDate || '').slice(0, 7) || 'none'] = true; saveGroups(); }
   render();
   const tr = document.querySelector(`tr.main[data-oid="${CSS.escape(String(o.id))}"]`);

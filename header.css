@@ -1,6 +1,9 @@
 /* «Пчела» — общая шапка страниц Общая, Фрезерка, Сборка (как на «Токарке»):
    логотип · вкладки страниц над статистикой · панель цен · пользователь и кнопки */
-header.top { background: var(--card); padding: 16px 28px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+header.top { background: var(--card); padding: 16px 28px; display: flex; align-items: stretch; gap: 20px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+header.top > .brand, header.top > .h-center { align-self: center; }
+/* Цены, пользователь и календарь — одной высоты */
+header.top > .rate-panel, header.top > .user-box, header.top > .mini-cal { align-self: stretch; }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
 .brand svg { width: 72px; height: 72px; flex: none; }
 .brand h1 { font-size: 32px; font-weight: 800; color: var(--blue-dark); letter-spacing: .3px; }
@@ -9,15 +12,17 @@ header.top { background: var(--card); padding: 16px 28px; display: flex; align-i
 .page-tabs a { padding: 8px 16px; border-radius: 10px; font-size: 14px; font-weight: 700; text-decoration: none; background: var(--blue-soft); color: var(--blue-dark); }
 .page-tabs a:hover { filter: brightness(.96); }
 .page-tabs a.cur { background: var(--blue); color: #fff; }
-.h-center .tiles { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin: 0; }
-.h-center .tile { display: flex; flex-direction: column-reverse; align-items: center; text-align: center; min-width: 100px; padding: 10px 20px;
+/* Статусы — всегда в одну строку: окошки ужимаются */
+.h-center .tiles { display: flex; gap: 8px; flex-wrap: nowrap; justify-content: center; margin: 0; width: 100%; }
+.h-center .tile { display: flex; flex-direction: column-reverse; align-items: center; justify-content: flex-end; text-align: center; flex: 1 1 0; min-width: 0; max-width: 150px; padding: 8px 6px;
                   background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
-.h-center .tile .num { font-size: 26px; font-weight: 800; color: var(--blue-dark); font-variant-numeric: tabular-nums; margin: 0; }
-.h-center .tile .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+.h-center .tile .num { font-size: clamp(16px, 1.4vw, 26px); font-weight: 800; color: var(--blue-dark); font-variant-numeric: tabular-nums; margin: 0; white-space: nowrap; }
+.h-center .tile .lbl { font-size: clamp(10px, .68vw, 12px); color: var(--muted); margin-top: 3px; line-height: 1.15; }
 .h-center .tile.late .num { color: var(--danger); }
 
 /* Панель цен — как «Цена нормочаса» на Токарке: годы столбиком, клик по году — фильтр */
-.rate-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; min-width: 230px; }
+.rate-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; min-width: 230px; display: flex; flex-direction: column; justify-content: center; }
+.rate-panel { max-width: 250px; } .rate-panel .ttl { line-height: 1.3; }
 .rate-panel .ttl { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
 .rate-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .rate-row:last-child { margin-bottom: 0; }
@@ -29,10 +34,10 @@ header.top { background: var(--card); padding: 16px 28px; display: flex; align-i
 .rate-filter-info { font-size: 12px; color: var(--muted); margin-top: 6px; }
 
 /* Пользователь и кнопки — одним столбцом, между ценами и календарём */
-.user-box { display: flex; flex-direction: column; gap: 5px; align-items: stretch; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; width: 175px; }
+.user-box { display: flex; flex-direction: column; gap: 4px; align-items: stretch; justify-content: space-between; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; width: 175px; }
 .user-box .u-who { font-size: 13.5px; line-height: 1.25; margin-bottom: 2px; }
 .user-box .u-who span { display: block; font-size: 12.5px; color: var(--muted); }
-.user-box a, .user-box button { padding: 5px 10px; font-size: 12.5px; border-radius: 8px; text-decoration: none; border: 1px solid var(--border); background: var(--card); color: var(--text); font-weight: 600; cursor: pointer; text-align: left; }
+.user-box a, .user-box button { padding: 4px 10px; font-size: 12.5px; border-radius: 8px; text-decoration: none; border: 1px solid var(--border); background: var(--card); color: var(--text); font-weight: 600; cursor: pointer; text-align: left; }
 .user-box a { background: var(--blue-soft); color: var(--blue-dark); border-color: transparent; }
 
 /* Маленький календарь сроков (на 20% ниже, чем был) */
@@ -73,10 +78,9 @@ html[data-theme="dark"] .modal-bg { background: rgba(0,0,0,.6); }
   header.top { padding: 14px 18px; gap: 16px; }
   .brand svg { width: 56px; height: 56px; }
   .brand h1 { font-size: 26px; }
-  .h-center .tiles { gap: 8px; }
-  .h-center .tile { padding: 8px 12px; min-width: 80px; }
-  .h-center .tile .num { font-size: 21px; }
-  .h-center .tile .lbl { font-size: 11px; }
+  .h-center .tiles { gap: 4px; }
+  .h-center .tile { padding: 6px 3px; }
+  .h-center .tile .lbl { font-size: 10px; overflow-wrap: anywhere; hyphens: auto; }
   .page-tabs { gap: 6px; }
   .page-tabs a { padding: 7px 11px; font-size: 13px; }
   .rate-panel { min-width: 0; padding: 12px 14px; }
@@ -96,7 +100,7 @@ html[data-theme="dark"] .modal-bg { background: rgba(0,0,0,.6); }
   .h-center .tile .lbl { font-size: 10.5px; white-space: normal; }
   .rate-panel { width: 100%; }
   .mini-cal { display: none; } /* на телефоне календарь не нужен — экономим место */
-  .user-box { width: 100%; flex-direction: row; flex-wrap: wrap; }
+  .user-box { width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
   .user-box .u-who { width: 100%; }
   .user-box .u-who span { display: inline; }
 }

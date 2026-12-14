@@ -73,6 +73,12 @@
   tr.grp .meta { font-weight: 400; color: var(--muted); margin-left: 8px; font-size: 13px; }
   tr.grp .arr { display: inline-block; width: 16px; color: var(--blue-dark); }
   .empty { color: var(--muted); padding: 30px; text-align: center; }
+  .areas { display: flex; gap: 8px; flex-wrap: wrap; }
+  .areas button { padding: 9px 16px; border-radius: 10px; font-weight: 700; background: var(--card); border: 2px solid var(--border); color: var(--muted); }
+  .areas button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .modal .two { display: grid; grid-template-columns: 90px 1fr 1fr; gap: 10px; }
+  a.carry { font-size: 13px; color: var(--blue-dark); margin-left: 4px; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
   .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 10px; align-items: center; }
 
   .modal-bg { display: none; position: fixed; inset: 0; background: rgba(30,50,70,.35); z-index: 10; align-items: center; justify-content: center; }
@@ -152,6 +158,7 @@
       <span class="shown" id="shown"></span>
     </div>
     <div class="tools">
+      <button class="primary add-o" onclick="openNew()" hidden>+ Добавить заказ</button>
       <button id="foldBtn" onclick="foldAll()">Свернуть месяцы</button>
       <button class="xl-imp" onclick="$('importFile').click()" title="Загрузить заказы из Excel (по шаблону)">Импорт из Excel</button>
       <button class="xl-exp" onclick="exportXlsx()" title="Скачать то, что сейчас в списке (с учётом года и фильтров)">Экспорт в Excel</button>
@@ -182,9 +189,30 @@
 </main>
 
 
+<div class="modal-bg" id="newBg">
+  <div class="modal">
+    <h2>Новый заказ</h2>
+    <div class="hint">Отметьте виды обработки — заказ сразу появится на этих вкладках.</div>
+    <label>Вид обработки</label>
+    <div class="areas" id="nAreas">
+      <button type="button" data-a="turn">🔧 Токарка</button><button type="button" data-a="mill">🛠 Фрезерка</button><button type="button" data-a="asm">🔩 Сборка</button>
+    </div>
+    <label>Заказчик</label><input id="nCust" list="custList" placeholder="Интех">
+    <label>Наименование заказа</label><input id="nName">
+    <div class="two"><div><label>Кол-во</label><input id="nQty" type="number" min="1" value="1"></div>
+      <div><label>Дата</label><input id="nDate" type="date"></div>
+      <div><label>План отгрузки</label><input id="nDue" type="date"></div></div>
+    <label>Примечание</label><input id="nNote">
+    <div class="err" id="nErr"></div>
+    <div class="btns"><button onclick="$('newBg').classList.remove('open')">Отмена</button><button class="primary" onclick="createOrder()">Создать</button></div>
+  </div>
+</div>
+<datalist id="custList"></datalist>
+
 <script>
 const pad = pad2;
-let orders = [], lastLoad = 0, yearSel = null, groupState = {};
+const CUR_Y = String(new Date().getFullYear());
+let orders = [], lastLoad = 0, yearSel = CUR_Y, withCarry = false, groupState = {};  // всегда показан один год: текущий, прошлые — кликом
 try { groupState = JSON.parse(localStorage.getItem('pchela_ov_groups') || '{}'); } catch (e) {}
 
 /* ---------- Вход и загрузка ---------- */
@@ -193,6 +221,7 @@ async function guard() {
   $('clickHint').hidden = !STAFF;
   document.querySelectorAll('.xl-imp').forEach(b => { b.hidden = !STAFF; });
   document.querySelectorAll('.xl-exp').forEach(b => { b.hidden = ME.role === 'customer'; });
+  document.querySelectorAll('.add-o').forEach(b => { b.hidden = !(STAFF || ME.role === 'miller'); });
   if (ME.role === 'customer') $('fCust').hidden = true;
   return true;
 }
@@ -268,9 +297,13 @@ async function loadAll() {
 }
 
 /* ---------- Отрисовка ---------- */
+const AREA_OF = { turn: 'turn', plate: 'mill', fit: 'asm' };
 function stageCell(o, st) {
   const s = stageState(o, st);
-  if (!s.need) return `<td class="stg" data-l="${st.name}"><span class="dash">—</span></td>`;
+  if (!s.need) {
+    const planned = Array.isArray(o.areas) && o.areas.includes(AREA_OF[st.key]) && !SHIPPED.includes(o.status);
+    return `<td class="stg" data-l="${st.name}">${planned ? '<span class="pill wait" title="Участок отмечен у заказа, работ пока нет">ожидает</span>' : '<span class="dash">—</span>'}</td>`;
+  }
   let html;
   if (s.done === s.total) { const dt = stageDate(o, st, s); html = `<span class="pill ok" title="${st.name}: готово">${dt ? fmtD(dt) : 'готово'}</span>`; }
   else if (s.started) html = `<span class="pill go" title="${st.name}: участок прошли ${s.done} из ${s.total} позиций">${s.done} / ${s.total} дет.</span>`;
@@ -295,11 +328,15 @@ function rowHtml(o, n) {
     + `<td data-l="Оплата">${pay}</td>`
     + `<td class="note" data-l="Примечание">${esc(o.notes || '')}</td></tr>`;
 }
-function years() { return [...new Set(orders.map(o => (o.drawDate || '').slice(0, 4)).filter(Boolean))].sort(); }
+function years() { const ys = new Set(orders.map(o => (o.drawDate || '').slice(0, 4)).filter(Boolean)); ys.add(CUR_Y); return [...ys].sort(); }
+const openSt = o => !SHIPPED.includes(o.status) && o.status !== 'Готов к отгрузке';
+const yearOfO = o => (o.drawDate || '').slice(0, 4) || CUR_Y;   // без даты — текущий год
+const inYear = o => yearOfO(o) === yearSel || (withCarry && yearSel === CUR_Y && yearOfO(o) < CUR_Y && openSt(o));
+const carryCount = () => orders.filter(o => yearOfO(o) < CUR_Y && openSt(o)).length;
 function filtered() {
   const q = $('fSearch').value.trim().toLowerCase(), c = $('fCust').value, hide = $('fHidePaid').checked;
   return orders.filter(o => (!q || `${o.part} ${o.notes || ''} ${o.customer || ''}`.toLowerCase().includes(q))
-    && (!c || o.customer === c) && (!yearSel || (o.drawDate || '').startsWith(yearSel))
+    && (!c || o.customer === c) && inYear(o)
     && (!hide || o.status !== 'Оплачено'));
 }
 let shownLatest = null, shownKeys = []; // по умолчанию открыт последний из показанных месяцев
@@ -308,19 +345,22 @@ const isOpen = (k, latest) => k in groupState ? groupState[k] : k === latest;
 function render() {
   MiniCal.render();
   const t = todayIso();
-  const cnt = f => orders.filter(f).length;
+  const yo = orders.filter(inYear); // плитки — за показанный год
+  const cnt = f => yo.filter(f).length;
   $('tiles').innerHTML = [
-    ['', 'Всего заказов', orders.length],
+    ['', 'Всего заказов', yo.length],
     ['', 'В работе', cnt(o => !SHIPPED.includes(o.status) && o.status !== 'Готов к отгрузке')],
     ['', 'Готовы к отгрузке', cnt(o => o.status === 'Готов к отгрузке')],
     ['', 'Отгружено, ждёт оплаты', cnt(o => o.status === 'Отгружено')],
     ['late', 'Просрочено', cnt(o => !SHIPPED.includes(o.status) && o.status !== 'Готов к отгрузке' && o.due && o.due < t)],
   ].map(([c, l, n]) => `<div class="tile ${c}"><div class="lbl">${l}</div><div class="num">${n}</div></div>`).join('');
 
-  $('years').innerHTML = years().map(y => `<button class="${y === yearSel ? 'on' : ''}" onclick="setYear('${y}')">${y}</button>`).join('');
+  const carry = yearSel === CUR_Y ? carryCount() : 0;
+  $('years').innerHTML = years().map(y => `<button class="${y === yearSel ? 'on' : ''}" onclick="setYear('${y}')">${y}</button>`).join('')
+    + (carry ? ` <a href="#" class="carry" onclick="withCarry = !withCarry; render(); return false">${withCarry ? 'скрыть' : '+'} незакрытые прошлых лет (${carry})</a>` : '');
   const rows = filtered().sort((a, b) => (a.drawDate || '').localeCompare(b.drawDate || '') || a.id - b.id);
-  const fActive = !!($('fSearch').value.trim() || $('fCust').value || yearSel || $('fHidePaid').checked);
-  $('shown').innerHTML = fActive ? `Показано <b>${rows.length}</b> из ${orders.length}` : '';
+  const fActive = !!($('fSearch').value.trim() || $('fCust').value || $('fHidePaid').checked);
+  $('shown').innerHTML = fActive ? `Показано <b>${rows.length}</b> из ${yo.length}` : '';
   const cols = ME.role === 'customer' ? 10 : 11;
   document.querySelectorAll('.cust-h').forEach(th => { th.hidden = ME.role === 'customer'; });
   document.querySelector('tr.top th.blank').colSpan = ME.role === 'customer' ? 3 : 4;
@@ -351,7 +391,7 @@ function foldAll() {
   saveGroups(); render();
 }
 function saveGroups() { try { localStorage.setItem('pchela_ov_groups', JSON.stringify(groupState)); } catch (e) {} }
-function setYear(y) { yearSel = yearSel === y ? null : y; render(); }
+function setYear(y) { yearSel = y; render(); } // всегда один год
 function fillCustomers() {
   const cur = $('fCust').value;
   const cs = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
@@ -377,7 +417,7 @@ async function exportXlsx() {
     i + 1, fmtD(o.drawDate), o.customer || '', o.part || '', +o.qty || 1, ...STAGES.map(st => stageText(o, st)),
     fmtD(o.due), SHIPPED.includes(o.status) ? (fmtD(o.shippedAt) || 'отгружено') : (o.status === 'Готов к отгрузке' ? 'готов к отгрузке' : ''),
     o.status === 'Оплачено' ? 'оплачено' : o.status === 'Отгружено' ? 'ждёт оплаты' : '', o.notes || '']);
-  try { await saveXlsx(`Общая ${yearSel || 'все годы'}.xlsx`, 'Общая', head, rows, [5, 11, 16, 40, 7, 12, 16, 16, 13, 13, 12, 22]); }
+  try { await saveXlsx(`Общая ${yearSel}.xlsx`, 'Общая', head, rows, [5, 11, 16, 40, 7, 12, 16, 16, 13, 13, 12, 22]); }
   catch (e) { alert(errText(e)); }
 }
 const OV_HEAD = ['Дата', 'Заказчик', 'Наименование заказа', 'Кол-во', 'План отгрузки', 'Факт отгрузки', 'Оплата', 'Примечание'];
@@ -426,6 +466,34 @@ async function importXlsx(inp) {
   } catch (e) { alert('Импорт прервался: ' + errText(e) + `\nУспели: новых ${created}, обновлено ${updated}.`); attachWork(); fillCustomers(); render(); return; }
   attachWork(); fillCustomers(); render();
   alert(`Готово: новых заказов — ${created}, обновлено — ${updated}${skipped ? `, без изменений / пустых — ${skipped}` : ''}.`);
+}
+
+/* ---------- Новый заказ с видами обработки ---------- */
+$('nAreas').addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (b) b.classList.toggle('on'); });
+function openNew() {
+  ['nCust', 'nName', 'nDue', 'nNote'].forEach(i => { $(i).value = ''; });
+  $('nQty').value = 1; $('nDate').value = todayIso(); $('nErr').textContent = '';
+  $('nAreas').querySelectorAll('button').forEach(b => b.classList.remove('on'));
+  $('custList').innerHTML = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort().map(c => `<option value="${esc(c)}">`).join('');
+  $('newBg').classList.add('open'); $('nCust').focus();
+}
+async function createOrder() {
+  const areas = [...$('nAreas').querySelectorAll('button.on')].map(b => b.dataset.a);
+  const name = $('nName').value.trim();
+  if (!areas.length) { $('nErr').textContent = 'Отметьте хотя бы один вид обработки'; return; }
+  if (!name) { $('nErr').textContent = 'Укажите наименование'; return; }
+  let o;
+  try {
+    o = await insertOrder(orders, { customer: $('nCust').value.trim(), part: name, qty: Math.max(1, +$('nQty').value || 1),
+      drawDate: $('nDate').value || todayIso(), due: $('nDue').value || '', notes: $('nNote').value.trim(), areas });
+  } catch (e) { $('nErr').textContent = 'Не получилось: ' + errText(e); return; }
+  o._w = null;
+  $('newBg').classList.remove('open');
+  $('fSearch').value = ''; $('fCust').value = ''; yearSel = yearOfO(o);
+  groupState[(o.drawDate || '').slice(0, 7)] = true; saveGroups();
+  fillCustomers(); render();
+  const names = { turn: 'Токарка', mill: 'Фрезерка', asm: 'Сборка' };
+  alert(`Заказ создан. Он появился на вкладках: ${areas.map(a => names[a]).join(', ')}.`);
 }
 
 /* ---------- Запуск ---------- */
