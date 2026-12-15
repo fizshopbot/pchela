@@ -79,7 +79,7 @@
     <div class="card" id="tableCard">
       <table>
         <thead><tr>
-          <th>№</th><th>Дата</th><th>Заказчик</th><th>Наименование заказа / детали</th>
+          <th>№</th><th>Дата</th><th>Заказчик</th><th>Наименование заказа / детали</th><th>Маршрут</th>
           <th class="r">Материал / кооп, ₽</th><th class="r">Кол-во деталей</th><th class="r">Пог. метраж, м</th>
           <th>Марка материала</th><th>Толщина, мм</th><th class="r">Стоимость за ед., ₽</th><th class="r">Сумма, ₽</th><th class="c">Готово</th><th></th>
         </tr></thead>
@@ -106,6 +106,24 @@
 <datalist id="custList"></datalist>
 
 <script>
+/* Маршрут позиции фрезерки: фрезерка → слесарка (как маршрут детали на «Токарке») */
+const MILL_OPS = ['Фрезерка', 'Слесарка'];
+const posOps = m => Array.isArray(m.ops) && m.ops.length ? m.ops : MILL_OPS;
+const posCur = m => m.cur === undefined || m.cur === null ? (m.done ? posOps(m).length : 0) : +m.cur;
+function routeHtml(o, m, i) {
+  const ops = posOps(m), cur = posCur(m);
+  return '<span class="op-chain">' + ops.map((op, j) => `<button type="button" class="op ${j < cur ? 'done' : j === cur ? 'active' : ''}"
+    onclick="setPosOp(${o.id}, ${i}, ${j})" title="Клик — сделать текущей; повторный клик по последней — позиция готова">${esc(op)}</button>`).join('') + '</span>';
+}
+function setPosOp(id, i, j) {
+  const m = work(id).mill[i]; if (!m) return;
+  const n = posOps(m).length, cur = posCur(m);
+  m.ops = posOps(m);
+  m.cur = cur === j && j === n - 1 ? n : j;
+  const fin = m.cur >= n;
+  if (fin !== !!m.done) { m.done = fin; m.doneAt = fin ? todayIso() : null; }
+  saveWork(id); render();
+}
 /* Марки материала фрезерки — с цветом надписи */
 const MILL_MARKS = [['ПЭ', 'green'], ['ПОМ', 'blue'], ['ZEDEX', 'red'], ['Капролон', 'orange']];
 const millMarkColor = v => (MILL_MARKS.find(([n]) => n.toLowerCase() === String(v || '').trim().toLowerCase()) || [null, 'black'])[1];
@@ -199,6 +217,7 @@ function posRow(o, m, i) {
   return `<tr class="pos${m.done ? ' done' : ''}">
     <td></td><td></td><td></td>
     <td class="name"><input ${a} data-f="name" value="${esc(m.name || '')}" placeholder="деталь"></td>
+    <td class="route-cell">${routeHtml(o, m, i)}</td>
     <td class="r"><input class="numi w-s" ${a} data-f="mat" value="${esc(m.mat ?? '')}" inputmode="decimal" title="Стоимость материала или кооперации на 1 деталь, ₽"></td>
     <td class="r"><input class="numi w-s" ${a} data-f="qty" value="${esc(m.qty ?? '')}" inputmode="numeric"></td>
     <td class="r"><input class="numi w-s" ${a} data-f="len" value="${esc(m.len ?? '')}" inputmode="decimal" title="Погонный метраж на 1 деталь, м"></td>
@@ -231,7 +250,7 @@ function orderBlock(o, n) {
   }
   return `<tr class="oh">
     <td class="n">${n}</td><td class="d">${fmtD(o.drawDate) || '—'}</td><td>${esc(o.customer || '')}</td>
-    <td class="name">${esc(o.part || 'без названия')}${route}</td><td class="num" id="hm-${o.id}" title="Материал/кооп × кол-во">${h.mat}</td>
+    <td class="name">${esc(o.part || 'без названия')}${route}</td><td></td><td class="num" id="hm-${o.id}" title="Материал/кооп × кол-во">${h.mat}</td>
     <td class="num" id="hq-${o.id}">${h.qty}</td><td class="num" id="hl-${o.id}" title="Метраж × кол-во">${h.len}</td><td></td><td></td><td></td>
     <td class="num" id="hs-${o.id}"><b>${h.sum}</b></td><td class="c" id="hd-${o.id}">${h.done}</td>
     <td><button class="add-pos" onclick="addPos(${o.id})">+ позиция</button></td></tr>`
@@ -264,10 +283,10 @@ function render() {
     const label = k === 'none' ? 'Без даты' : `${MONTHS_FULL[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
     const s = list.reduce((a, o) => a + millSum(o, WORK.get(o.id), rates), 0);
     const len = list.reduce((a, o) => a + millLen(WORK.get(o.id)), 0);
-    const head = `<tr class="grp" onclick="toggleGroup('${k}')"><td colspan="13"><span class="arr">${open ? '▾' : '▸'}</span>${label}`
+    const head = `<tr class="grp" onclick="toggleGroup('${k}')"><td colspan="14"><span class="arr">${open ? '▾' : '▸'}</span>${label}`
       + `<span class="meta">${list.length} ${plural(list.length, 'заказ', 'заказа', 'заказов')} · ${num2(len)} м · ${money(s)} ₽</span></td></tr>`;
     return head + (open ? list.map(o => orderBlock(o, ++n)).join('') : (n += list.length, ''));
-  }).join('') || `<tr><td colspan="13" class="empty">${$('fAll').checked ? 'Заказов нет' : 'Пока нет заказов с фрезеркой. Отметьте «показать все заказы» и добавьте позицию к нужному заказу — или создайте новый заказ.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="14" class="empty">${$('fAll').checked ? 'Заказов нет' : 'Пока нет заказов с фрезеркой. Отметьте «показать все заказы» и добавьте позицию к нужному заказу — или создайте новый заказ.'}</td></tr>`;
   $('foldBtn').textContent = keys.some(k => isOpen(k, latest)) ? 'Свернуть месяцы' : 'Развернуть месяцы';
   $('custList').innerHTML = [...new Set(orders.map(o => o.customer).filter(Boolean))].sort().map(c => `<option value="${esc(c)}">`).join('');
 }
@@ -287,6 +306,8 @@ $('body').addEventListener('change', e => {
   const m = work(id).mill[i]; if (!m) return;
   if (f === 'done') {
     m.done = el.checked; m.doneAt = el.checked ? todayIso() : null;
+    m.ops = posOps(m); m.cur = el.checked ? m.ops.length : Math.max(0, m.ops.length - 1);
+    rerenderLater = true;
     el.closest('tr').classList.toggle('done', el.checked);
   } else if (f === 'markSel') {
     const inp = el.parentElement.querySelector('input');
@@ -303,7 +324,7 @@ $('body').addEventListener('change', e => {
   rerenderLater = true; // итоги месяца и плитки пересчитаются, когда курсор уйдёт из таблицы
 });
 function addPos(id) {
-  work(id).mill.push({ name: '', mat: '', qty: '', len: '', mark: '', thick: '', done: false, doneAt: null });
+  work(id).mill.push({ name: '', mat: '', qty: '', len: '', mark: '', thick: '', ops: [...MILL_OPS], cur: 0, done: false, doneAt: null });
   saveWork(id); render();
   const i = work(id).mill.length - 1, inp = document.querySelector(`input[data-o="${id}"][data-i="${i}"][data-f="name"]`);
   if (inp) inp.focus();
@@ -361,6 +382,7 @@ async function importXlsx(inp) {
         mark: String(col(r, 'марка')).trim(), thick: col(r, 'толщ') === '' ? '' : numV(col(r, 'толщ')),
         done: yes(col(r, 'готов')), doneAt: null };
       if (m.done) m.doneAt = todayIso();
+      m.ops = [...MILL_OPS]; m.cur = m.done ? MILL_OPS.length : 0;
       if (!m.name && m.len === '' && m.qty === '') continue; // только заказ, без позиции
       const w = work(o.id);
       const same = x => ['name', 'len', 'mark', 'thick', 'qty', 'mat'].every(k => String(x[k] ?? '') === String(m[k] ?? ''));

@@ -73,7 +73,7 @@ td input.w-s { width: 80px; } td input.w-m { width: 110px; }
 td input[type=checkbox] { width: 18px; height: 18px; min-width: 0; cursor: pointer; }
 td input.numi { text-align: right; }
 .ro td input, .ro td select { border-color: transparent; background: transparent; pointer-events: none; }
-.add-pos { font-size: 12.5px; padding: 4px 9px; }
+.add-pos { font-size: 12.5px; padding: 4px 9px; white-space: nowrap; }
 .del { padding: 3px 8px; font-size: 12px; color: var(--danger); }
 .pill { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.go { background: var(--warn-soft); color: var(--warn); }
@@ -107,3 +107,15 @@ tr.oh.fin td { background: color-mix(in srgb, var(--ok-soft) 55%, transparent); 
 .mk-orange { color: #ea580c !important; } .mk-black { color: var(--text) !important; }
 html[data-theme="dark"] .mk-green { color: #4ade80 !important; } html[data-theme="dark"] .mk-blue { color: #60a5fa !important; }
 html[data-theme="dark"] .mk-red { color: #f87171 !important; } html[data-theme="dark"] .mk-orange { color: #fb923c !important; }
+/* Маршрут позиции (Фрезерка) — как на «Токарке» */
+.op-chain { display: flex; gap: 4px; flex-wrap: nowrap; align-items: center; white-space: nowrap; }
+.op { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #475569; background: #f8fafc; border: 1px dashed #cbd5e1; cursor: pointer; flex-shrink: 0; }
+.op.done { background: var(--blue-soft); color: var(--blue-dark); border: 1px solid #bfdbfe; }
+.op.active { background: var(--blue-dark); color: #fff; border: 1px solid var(--blue-dark); }
+html[data-theme="dark"] .op { color: #b7c1cf; background: #1a1f28; border-color: #3a4456; }
+html[data-theme="dark"] .op.done { border-color: #2c5285; }
+html[data-theme="dark"] .op.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+td.route-cell { white-space: nowrap; }
+.ro .op { pointer-events: none; }
+/* Внизу таблицы — место ещё примерно на 3 заказа */
+.card { padding-bottom: 160px; }

@@ -112,7 +112,7 @@
      Если таблица помещается по ширине — прилипает к верху окна;
      если нет (телефон) — у таблицы своя прокрутка, и шапка прилипает внутри неё. */
   #ordersTable > thead th { position: sticky; top: 0; z-index: 5; box-shadow: inset 0 -1px 0 var(--border); }
-  .orders-card { overflow: auto; max-height: calc(100vh - 12px); }
+  .orders-card { overflow: auto; max-height: calc(100vh - 12px); padding-bottom: 160px; } /* внизу — место ещё примерно на 3 заказа */
   .orders-card.fits { overflow: visible; max-height: none; }
   th.sortable:hover { background: #cfe3fb; }
   th .arrow { font-size: 11px; }
@@ -183,7 +183,19 @@
 .mark-red { color: #dc2626; }
 select.mark-select option { color: inherit; font-weight: 600; }
 td .mark-black, td .mark-orange, td .mark-green, td .mark-blue, td .mark-purple, td .mark-grey { font-weight: 600; }
-.mark-cell .mark-select { padding: 3px 4px; border: 1px solid var(--border); border-radius: 6px; font-size: inherit; font-weight: 600; background: var(--card); max-width: 150px; }
+/* Цифры — по центру столбца */
+#ordersTable td.c-int, #ordersTable td.c-sum, #ordersTable td.cnum, #ordersTable td.num-col,
+#ordersTable th.c-int, #ordersTable th.c-sum { text-align: center; }
+#ordersTable .spec-table th { text-align: center; }
+#ordersTable .spec-table th:nth-child(2), #ordersTable .spec-table td.spec-name { text-align: left; }
+/* Поля для ввода у деталей — светлые окошки, как на «Фрезерке» */
+.spec-table td [contenteditable] { background: #fff; border: 1px solid #cddcec; border-radius: 6px; padding: 2px 7px; min-width: 46px; text-align: center; }
+.spec-table td [contenteditable]:hover, .spec-table td [contenteditable]:focus { border-color: var(--blue); background: #fff; }
+.spec-table td.spec-name [contenteditable] { min-width: 25ch; text-align: left; } /* наименование детали — на 25 символов */
+html[data-theme="dark"] .spec-table td [contenteditable] { background: #0f141b; border-color: #2f3a4a; }
+.cust-select { padding: 3px 4px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; background: var(--card); color: var(--text); max-width: 170px; }
+.btn-addpos { white-space: nowrap; }
+.mark-cell .mark-select { padding: 3px 4px; border: 1px solid var(--border); border-radius: 6px; font-size: inherit; font-weight: 600; background: var(--card); min-width: 118px; max-width: 160px; }
 .mark-cell .mark-other-input { padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: inherit; max-width: 150px; }
 /* «Готово» */
 .done-cell { text-align: center; white-space: nowrap; }
@@ -708,7 +720,7 @@ function markClass(v) {
   const m = String(v || '').trim().toLowerCase();
   if (!m) return 'black';
   if (/^(болт|винт|гайк|шайб|пружин|шпильк)/.test(m)) return 'grey';
-  if (/^(д16|амг|ад3|ад0|в95|алюм|al)/.test(m)) return 'blue';
+  if (/^(д16|амг|ад3|ад0|в95|алюм|al\b)/.test(m)) return 'blue';
   if (/^(л6|л5|лс|бр|бронз|латун)/.test(m)) return 'orange';
   if (/^(капрол|фторопл|ф4|полиур|пэ|пом|zedex|полиам|пп\b|пвх|оргст|текстол)/.test(m)) return 'green';
   if (/^(12х1[78]|12х18|20х13|30х13|40х13|95х18|aisi|08х18|10х17|14х17|нерж)/.test(m)) return 'black';
@@ -716,6 +728,11 @@ function markClass(v) {
   return 'black';
 }
 const MARK_ORDER = ['black', 'purple', 'blue', 'orange', 'green', 'grey'];
+/* Эти марки в списке выбора не показываем (у старых деталей они останутся как «свой материал») */
+/* сравниваем без пробелов, запятых и точек: «12Х18Н10Т + Д16Т» = «12Х18Н10Т+Д16Т», «Болт М12х2,5» = «Болт М12х25» */
+const markKey = m => String(m || '').toLowerCase().replace(/[\s,.]+/g, '');
+const MARK_HIDE = new Set(['12Х1810Т', '12Х18Н10Т калибр', '12Х18Н10Т + Д16Т', '30Х13 (закал)', '12х2Н4А', 'Д16Т + 12Х18Н10Т',
+  'АМг3', 'Бр', 'полиуретан', 'Ф4', 'Болт М12', 'Болт М12х2,5', 'Болт М16', 'Винт М6', 'пружина'].map(markKey));
 /* Список марок — все, что уже встречались в заказах (одинаковые без учёта регистра — одной строкой) */
 let MARK_LIST = [];
 function refreshMarkList() {
@@ -727,7 +744,7 @@ function refreshMarkList() {
     e.best = [...e.by.entries()].sort((a, b) => b[1] - a[1])[0][0];
     cnt.set(k, e);
   }));
-  MARK_LIST = [...cnt.values()].map(e => e.best)
+  MARK_LIST = [...cnt.values()].map(e => e.best).filter(m => !MARK_HIDE.has(markKey(m)))
     .sort((a, b) => MARK_ORDER.indexOf(markClass(a)) - MARK_ORDER.indexOf(markClass(b)) || a.localeCompare(b, 'ru'));
 }
 const MARK_COLOR = new Proxy({}, { get: (t, k) => markClass(k) });
@@ -1440,12 +1457,12 @@ function render() {
     const totalMat = det.reduce((a, p) => a + (Number(p.len) * Number(p.qty) || 0), 0);
     return `<tr class="sp-total">
       <td></td><td class="spec-name"><b>${esc(o.part)}</b> <span class="muted">— итого</span></td>
-      <td><b>${qty}</b></td><td><span class="status-pill ${statusClass(o.status)}">${esc(o.status)}</span></td>
+      <td class="cnum"><b>${qty}</b></td><td><span class="status-pill ${statusClass(o.status)}">${esc(o.status)}</span></td>
       <td><div class="progress-wrap">${progressHtml(orderPercent(o), true)}</div></td>
       <td class="c-int" title="Материал/кооп × кол-во"><b>${fmtMoney(mat)}</b></td>
       <td class="c-int" title="Тшт × кол-во, мин"><b>${Math.round(tmin).toLocaleString('ru-RU')}</b></td>
       <td class="c-sum"></td><td class="c-sum"><b>${fmtMoney(orderSum(o))}</b></td>
-      <td></td><td></td><td></td><td><b>${totalMat ? Math.ceil(totalMat * 10) / 10 : ''}</b></td>
+      <td></td><td></td><td></td><td class="cnum"><b>${totalMat ? Math.ceil(totalMat * 10) / 10 : ''}</b></td>
       <td class="done-cell">${doneHtml(o)}</td><td></td></tr>`;
   };
   const rowHtml = (o, idx) => {
@@ -1461,10 +1478,10 @@ function render() {
 
     return `<tr class="main" data-oid="${o.id}">
       <td class="num-col">${idx + 1}</td>
-      <td class="nowrap"><span ${CE} class="cust" data-f="customer" data-id="${o.id}">${esc(o.customer || '—')}</span></td>
+      <td class="nowrap">${RO ? `<span class="cust">${esc(o.customer || '—')}</span>` : custSelectHtml(o)}</td>
       <td class="nowrap">${dateCellHtml(o.drawDate, 'drawDate', o.id)}</td>
       <td><span class="expander" style="visibility:${o.parts && o.parts.length ? 'visible' : 'hidden'}" onclick="toggleSpec(${o.id})">${o._open ? '▾' : '▸'}</span><span class="order-name">${esc(o.part)}</span>${o.parts.some(p => p.pdf) ? `<span class="att-badge" title="Есть вложенные PDF-чертежи" onclick="toggleSpec(${o.id})">${pdfIcon('big')}</span>` : ''}</td>
-      <td><span ${CE} class="editable-qty" data-f="qty" data-id="${o.id}">${esc(o.qty)}</span></td>
+      <td class="cnum"><span ${CE} class="editable-qty" data-f="qty" data-id="${o.id}">${esc(o.qty)}</span></td>
       <td><div class="progress-wrap">${progressHtml(orderPercent(o))}</div></td>
       <td><select ${DIS} class="status-select ${statusClass(o.status)}" onchange="setStatus(${o.id}, this.value)">${stOpts}</select></td>
       <td><select ${DIS} class="note-select ${o.notes ? 'alert' : ''}" onchange="setNote(${o.id}, this.value)">${noteOpts}</select></td>
@@ -1473,6 +1490,7 @@ function render() {
       <td class="hours c-int">${fmtHours(orderTime(o))}</td>
       <td class="done-cell">${doneHtml(o)}</td>
       <td><div class="actions">
+        <button class="btn-edit btn-addpos rw" onclick="addPartHere(${o.id})" title="Добавить деталь в этот заказ">+ позиция</button>
         <button class="btn-pdf" onclick="exportSpecPdf(${o.id})" title="Спецификация PDF">PDF</button>
         <button class="btn-edit rw" onclick="showHistory(${o.id})" title="История изменений">🕓</button><button class="btn-edit rw" onclick="editOrder(${o.id})">Изм.</button>
         <button class="btn-edit rw" onclick="removeOrder(${o.id})" title="Удалить заказ">✕</button>
@@ -1505,7 +1523,7 @@ function render() {
           return `<tr>
             <td class="num-col">${i + 1}</td>
             <td class="spec-name" title="${esc(p.name)}"><span ${CE} data-f="sp-name" data-id="${o.id}" data-i="${i}">${esc(p.name)}</span> <span class="type-badge ${isAsm ? 'assembly' : 'detail'}">${isAsm ? 'Сборка' : 'Деталь'}</span></td>
-            <td><span ${CE} class="editable-qty" data-f="sp-qty" data-id="${o.id}" data-i="${i}">${esc(p.qty)}</span></td>
+            <td class="cnum"><span ${CE} class="editable-qty" data-f="sp-qty" data-id="${o.id}" data-i="${i}">${esc(p.qty)}</span></td>
             <td class="route-cell" title="Сейчас: ${esc(cur)}"><span class="op-chain">${pOps}</span></td>
             <td><div class="progress-wrap">${progressHtml(partPercent(o, p), true)}</div></td>
             <td class="c-int"><span ${CE} data-f="sp-mat" data-id="${o.id}" data-i="${i}">${esc(p.mat || 0)}</span></td>
@@ -1514,9 +1532,9 @@ function render() {
             <td class="c-sum">${fmtMoney(partSum(o, p))}</td>
             <td class="mark-cell">${RO ? `<span class="mark-${markClass(p.mark)}">${esc(p.mark || '—')}</span>`
               : markSelectHtml(p.mark || '', `onchange="onMarkSelect(this); setPartMark(${o.id}, ${i}, this)"`, ` onchange="setPartMark(${o.id}, ${i}, this.parentElement.querySelector('select'))"`)}</td>
-            <td><span ${CE} data-f="sp-dia" data-id="${o.id}" data-i="${i}">${esc(p.dia || '')}</span></td>
-            <td><span ${CE} data-f="sp-len" data-id="${o.id}" data-i="${i}">${esc(p.len || '')}</span></td>
-            <td>${totalMat ? totalMat : '—'}</td>
+            <td class="cnum"><span ${CE} data-f="sp-dia" data-id="${o.id}" data-i="${i}">${esc(p.dia || '')}</span></td>
+            <td class="cnum"><span ${CE} data-f="sp-len" data-id="${o.id}" data-i="${i}">${esc(p.len || '')}</span></td>
+            <td class="cnum">${totalMat ? totalMat : '—'}</td>
             <td class="done-cell"><input type="checkbox" class="done-chk" ${done ? 'checked' : ''} ${RO || ['Отгружено', 'Оплачено'].includes(o.status) ? 'disabled' : ''}
               onchange="setPartDone(${o.id}, ${i}, this.checked)" title="Деталь готова — все операции пройдены"></td>
             <td class="nowrap pdf-cell">${pdfBtn}<button class="mini-btn rw" onclick="openPartModal(${o.id}, ${i})" title="Редактировать позицию и её маршрут">Изм.</button><button class="mini-btn rw" onclick="delPart(${o.id}, ${i})" title="Удалить позицию">✕</button></td>
@@ -1703,6 +1721,45 @@ function delPartOpRight(e, orderId, partIdx, opIdx) {
   save(); render();
 }
 /* Сборка: отметка о завершении */
+/* Заказчик в строке заказа — выбором из тех, что уже были (или новый) */
+function custSelectHtml(o) {
+  const list = [...new Set(orders.map(x => (x.customer || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+  const v = (o.customer || '').trim();
+  return `<span class="mark-wrap"><select class="cust-select" onchange="setCustomer(${o.id}, this)">`
+    + `<option value=""${!v ? ' selected' : ''}>—</option>`
+    + list.map(c => `<option value="${esc(c)}"${c === v ? ' selected' : ''}>${esc(c)}</option>`).join('')
+    + `<option value="__other__">другой…</option></select>`
+    + `<input type="text" class="mark-other-input" placeholder="Новый заказчик" style="display:none" onchange="setCustomer(${o.id}, this.parentElement.querySelector('select'))"></span>`;
+}
+function setCustomer(orderId, sel) {
+  if (RO) return;
+  const o = orders.find(x => x.id === orderId); if (!o) return;
+  const other = sel.parentElement.querySelector('.mark-other-input');
+  if (sel.value === '__other__') {
+    other.style.display = 'block';
+    if (!other.value.trim()) { other.focus(); return; }
+  }
+  const v = sel.value === '__other__' ? other.value.trim() : sel.value;
+  if ((o.customer || '') === v) return;
+  o.customer = v;
+  save(); render();
+}
+/* «+ позиция» справа в строке заказа: открыть детали и сразу добавить новую */
+function addPartHere(id) {
+  if (RO) return;
+  const o = orders.find(x => x.id === id); if (!o) return;
+  o._open = true;
+  addPart(id);
+  const i = o.parts.length - 1;
+  setTimeout(() => {
+    const el = document.querySelector(`[data-f="sp-name"][data-id="${id}"][data-i="${i}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.focus();
+    const r = document.createRange(); r.selectNodeContents(el);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }, 50);
+}
 /* «Готово» у заказа: сколько деталей готово */
 function doneHtml(o) {
   const ps = o.parts || [];
