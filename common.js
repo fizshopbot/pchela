@@ -256,3 +256,74 @@ async function insertOrder(list, fields) {
   list.push(o);
   return o;
 }
+
+/* =====================================================================
+   «Удалить данные за месяц / за год» на страницах Общая, Фрезерка, Сборка.
+   Период — месяц (или год), открытый в календаре шапки, по дате заказа.
+   ===================================================================== */
+function periodOf(scope) {
+  const c = window.MiniCal && MiniCal.current ? MiniCal.current() : { year: new Date().getFullYear(), month: new Date().getMonth() };
+  return scope === 'month'
+    ? { prefix: `${c.year}-${pad2(c.month + 1)}`, label: `${MONTHS_FULL[c.month].toLowerCase()} ${c.year}` }
+    : { prefix: String(c.year), label: `${c.year} год` };
+}
+function confirmWipe(what, per, list) {
+  const names = list.slice(0, 5).map(o => `${o.customer ? o.customer + ': ' : ''}${o.part || 'без названия'}`).join('; ');
+  const more = list.length > 5 ? `\n… и ещё ${list.length - 5}` : '';
+  return confirm(`${what} за ${per.label} — заказов: ${list.length}\n${names}${more}\n\nВосстановить будет нельзя. Продолжить?`);
+}
+const cleanOrder = o => { const d = {}; for (const k in o) if (k[0] !== '_') d[k] = o[k]; return d; };
+/* Удалить заказы целиком (вместе с данными фрезерки/сборки и чертежами) */
+async function deleteOrdersFully(list) {
+  const ids = list.map(o => o.id);
+  const files = list.flatMap(o => (o.parts || []).map(p => p && p.pdf && p.pdf.path).filter(Boolean));
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await sb.from('orders').delete().in('id', ids.slice(i, i + 200));
+    if (error) throw error;
+  }
+  if (files.length) { const { error } = await sb.storage.from('drawings').remove(files); if (error) console.warn('Чертежи не удалились', error); }
+}
+/* Стереть данные одного участка ('mill' — фрезерка, 'asm' — сборка) у заказов.
+   Если заказ заводили только под этот участок и больше в нём ничего нет — удаляется целиком.
+   Возвращает id удалённых целиком заказов. */
+async function wipeAreaData(list, area, WORK) {
+  const full = [];
+  const hasAsm = w => !!(w && w.asm && Object.values(w.asm).some(v => v !== '' && v != null && v !== false));
+  for (const o of list) {
+    const w = WORK.get(o.id);
+    const otherWork = area === 'mill' ? hasAsm(w) : !!(w && w.mill && w.mill.length);
+    let areas = Array.isArray(o.areas) ? o.areas.filter(a => a !== area) : null;
+    if (areas && !areas.length) {
+      if ((o.parts || []).length) areas = ['turn'];
+      else if (otherWork) areas = [area === 'mill' ? 'asm' : 'mill'];
+      else { full.push(o); continue; }
+    }
+    if (w) {
+      const patch = area === 'mill' ? { mill: [] } : { asm: {} };
+      const { error } = await sb.from('order_work').upsert({ order_id: o.id, ...patch }, { onConflict: 'order_id' });
+      if (error) throw error;
+      Object.assign(w, patch);
+    }
+    if (areas && JSON.stringify(areas) !== JSON.stringify(o.areas)) {
+      o.areas = areas;
+      const { error } = await sb.from('orders').upsert({ id: o.id, data: cleanOrder(o) });
+      if (error) throw error;
+    }
+  }
+  if (full.length) await deleteOrdersFully(full);
+  full.forEach(o => WORK.delete(o.id));
+  return full.map(o => o.id);
+}
+/* Переход к заказу по ссылке страница.html#order=<номер> (со страницы «Общая») */
+function orderIdFromHash() {
+  const m = /^#order=([^&]+)$/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  return decodeURIComponent(m[1]);
+}
+function flashOrderRow(tr) {
+  if (!tr) return;
+  tr.scrollIntoView({ block: 'center' });
+  tr.classList.add('flash');
+  setTimeout(() => tr.classList.remove('flash'), 2700);
+}

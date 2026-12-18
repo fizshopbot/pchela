@@ -78,6 +78,11 @@
   .cal-open { display: block; text-align: center; margin-top: 5px; font-size: 12px; font-weight: 600; color: var(--blue-dark); text-decoration: none; }
   .cal-open:hover { text-decoration: underline; }
   tr.main.flash td { animation: rowFlash 2.6s ease-out; }
+  /* заказ всегда в одну строку: длинное название обрезается «…», целиком — во всплывающей подсказке */
+  #ordersTable td.oname-cell { white-space: nowrap; width: 30%; max-width: 1px; min-width: 210px; }
+  #ordersTable .oname-wrap { display: flex; align-items: center; min-width: 0; }
+  #ordersTable .oname-wrap .expander, #ordersTable .oname-wrap .att-badge { flex: none; }
+  #ordersTable td.oname-cell .order-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @keyframes rowFlash { 0%, 35% { background: #fde68a; } 100% { background: transparent; } }
 
   /* Панель инструментов — отдельной строкой под шапкой */
@@ -339,6 +344,9 @@ html[data-theme="dark"] .spec-table tr.sp-total td { background: #1a2029; }
   /* ===================== Телефон ===================== */
   .m-only { display: none; }
   @media (max-width: 760px) {
+    #ordersTable td.oname-cell { white-space: normal; width: auto; max-width: none; min-width: 0; }
+    #ordersTable .oname-wrap { display: block; }
+    #ordersTable td.oname-cell .order-name { white-space: normal; overflow: visible; }
     header { padding: 12px 12px; gap: 10px; }
     .brand { min-width: 0; gap: 10px; }
     .brand svg { width: 46px; height: 46px; }
@@ -537,8 +545,8 @@ document.addEventListener('DOMContentLoaded', function () {
     <button class="secondary rw desk-only" onclick="downloadTemplate()">Шаблон импорта</button>
     <button class="secondary rw desk-only" onclick="backupJson()" title="Скачать файл со всеми данными (заказы, маршруты, статусы, нормочасы)">Сохранить данные</button>
     <button class="secondary rw desk-only" onclick="document.getElementById('restoreFile').click()" title="Восстановить данные из сохранённого файла">Загрузить данные</button>
-    <button class="danger rw desk-only" onclick="deleteMonth()" title="Удалить все заказы месяца, показанного в календаре шапки">Удалить за месяц</button>
-    <button class="danger rw desk-only" onclick="deleteYear()" title="Удалить все заказы года, показанного в календаре шапки">Удалить за год</button>
+    <button class="danger rw desk-only" onclick="deleteMonth()" title="Удалить все заказы месяца, показанного в календаре шапки">Удалить данные за месяц</button>
+    <button class="danger rw desk-only" onclick="deleteYear()" title="Удалить все заказы года, показанного в календаре шапки">Удалить данные за год</button>
     <input type="file" id="importFile" accept=".xls,.xlsx,.csv" style="display:none" onchange="importExcel(this)">
     <input type="file" id="pdfFile" accept=".pdf" style="display:none" onchange="attachPdf(this)">
     <input type="file" id="restoreFile" accept=".json" style="display:none" onchange="restoreJson(this)">
@@ -1480,7 +1488,7 @@ function render() {
       <td class="num-col">${idx + 1}</td>
       <td class="nowrap">${RO ? `<span class="cust">${esc(o.customer || '—')}</span>` : custSelectHtml(o)}</td>
       <td class="nowrap">${dateCellHtml(o.drawDate, 'drawDate', o.id)}</td>
-      <td><span class="expander" style="visibility:${o.parts && o.parts.length ? 'visible' : 'hidden'}" onclick="toggleSpec(${o.id})">${o._open ? '▾' : '▸'}</span><span class="order-name">${esc(o.part)}</span>${o.parts.some(p => p.pdf) ? `<span class="att-badge" title="Есть вложенные PDF-чертежи" onclick="toggleSpec(${o.id})">${pdfIcon('big')}</span>` : ''}</td>
+      <td class="oname-cell"><div class="oname-wrap"><span class="expander" style="visibility:${o.parts && o.parts.length ? 'visible' : 'hidden'}" onclick="toggleSpec(${o.id})">${o._open ? '▾' : '▸'}</span><span class="order-name" title="${esc(o.part)}">${esc(o.part)}</span>${o.parts.some(p => p.pdf) ? `<span class="att-badge" title="Есть вложенные PDF-чертежи" onclick="toggleSpec(${o.id})">${pdfIcon('big')}</span>` : ''}</div></td>
       <td class="cnum"><span ${CE} class="editable-qty" data-f="qty" data-id="${o.id}">${esc(o.qty)}</span></td>
       <td><div class="progress-wrap">${progressHtml(orderPercent(o))}</div></td>
       <td><select ${DIS} class="status-select ${statusClass(o.status)}" onchange="setStatus(${o.id}, this.value)">${stOpts}</select></td>

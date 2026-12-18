@@ -72,6 +72,8 @@
       <button onclick="$('importFile').click()" title="Загрузить фрезерку из Excel (по шаблону)">Импорт из Excel</button>
       <button onclick="exportXlsx()" title="Скачать то, что сейчас в списке (с учётом года и фильтров)">Экспорт в Excel</button>
       <button onclick="downloadTemplate()">Шаблон импорта</button>
+      <button class="danger staff-only" onclick="wipe('month')" title="Стереть данные фрезерки у заказов месяца, открытого в календаре шапки" hidden>Удалить данные за месяц</button>
+      <button class="danger staff-only" onclick="wipe('year')" title="Стереть данные фрезерки у заказов года, открытого в календаре шапки" hidden>Удалить данные за год</button>
       <input type="file" id="importFile" accept=".xlsx,.xls" hidden onchange="importXlsx(this)">
       <span class="sp"></span>
       <span class="save-state" id="saveState"></span>
@@ -248,7 +250,7 @@ function orderBlock(o, n) {
     const passed = ds.filter(p => (+p.curIdx || 0) > (p.ops || []).map(x => /фрез/i.test(x)).lastIndexOf(true)).length;
     route = `<span class="route">фреза в маршруте деталей на «Токарке»: прошли ${passed} из ${ds.length}</span>`;
   }
-  return `<tr class="oh">
+  return `<tr data-oid="${o.id}" class="oh">
     <td class="n">${n}</td><td class="d">${fmtD(o.drawDate) || '—'}</td><td>${esc(o.customer || '')}</td>
     <td class="name">${esc(o.part || 'без названия')}${route}</td><td></td><td class="num" id="hm-${o.id}" title="Материал/кооп × кол-во">${h.mat}</td>
     <td class="num" id="hq-${o.id}">${h.qty}</td><td class="num" id="hl-${o.id}" title="Метраж × кол-во">${h.len}</td><td></td><td></td><td></td>
@@ -417,6 +419,35 @@ async function createOrder() {
   addPos(id);
 }
 
+/* ---------- Удалить данные за месяц / за год ---------- */
+async function wipe(scope) {
+  if (!STAFF) return;
+  const per = periodOf(scope);
+  const list = orders.filter(o => (o.drawDate || '').startsWith(per.prefix) && (hasArea(o) || (WORK.get(o.id) || { mill: [] }).mill.length));
+  if (!list.length) { alert(`За ${per.label} данных фрезерки нет — удалять нечего.`); return; }
+  if (!confirmWipe('Удалить данные фрезерки', per, list)) return;
+  try {
+    const gone = new Set(await wipeAreaData(list, 'mill', WORK));
+    orders = orders.filter(o => !gone.has(o.id));
+    render();
+    alert(`Готово: данные фрезерки стёрты у заказов: ${list.length}` + (gone.size ? `\n(из них ${gone.size} — заказы только под фрезерку, удалены целиком)` : ''));
+  } catch (e) { alert('Не получилось: ' + errText(e)); refresh(); }
+}
+
+/* ---------- Переход к заказу со страницы «Общая» (#order=<номер>) ---------- */
+function focusFromHash() {
+  const id = orderIdFromHash(); if (!id) return;
+  const o = orders.find(x => String(x.id) === id);
+  if (!o) { alert('Этот заказ не найден — возможно, его удалили.'); return; }
+  $('fSearch').value = ''; $('fCust').value = '';
+  yearSel = (o.drawDate || '').slice(0, 4) || String(new Date().getFullYear());
+  groupState[(o.drawDate || '').slice(0, 7) || 'none'] = true; saveGroups();
+  render();
+  if (!document.querySelector(`tr.oh[data-oid="${o.id}"]`)) { $('fAll').checked = true; render(); }
+  flashOrderRow(document.querySelector(`tr.oh[data-oid="${o.id}"]`));
+}
+window.addEventListener('hashchange', () => { if (orders.length) focusFromHash(); });
+
 /* ---------- Группы, фильтры ---------- */
 function toggleGroup(k) { groupState[k] = !isOpen(k, latestKey()); saveGroups(); render(); }
 function foldAll() {
@@ -480,7 +511,9 @@ guardPage(['admin', 'worker', 'miller']).then(async ok => {
   fillCustomers();
   $('loading').hidden = true; $('content').hidden = false;
   MiniCal.mount($('miniCal'), () => orders, { link: STAFF });
+  document.querySelectorAll('.staff-only').forEach(b => { b.hidden = !STAFF; });
   render(); setState();
+  focusFromHash();
   startRealtime();
 }).catch(e => {
   $('loading').innerHTML = `Не удалось загрузить: ${esc(errText(e))}<br><br><button onclick="location.reload()">Повторить</button>`;

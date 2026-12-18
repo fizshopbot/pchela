@@ -51,5 +51,7 @@
       render();
     },
     render,
+    // какой месяц сейчас открыт в календаре шапки (для «Удалить данные за месяц / за год»)
+    current() { const n = new Date(); return { year: year === undefined ? n.getFullYear() : year, month: month === undefined ? n.getMonth() : month }; },
   };
 })();
