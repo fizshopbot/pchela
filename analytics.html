@@ -322,7 +322,7 @@ const TABS = {
   },
   mill: {
     name: 'Фрезерка', inc: o => ((W(o) || {}).mill || []).length > 0, sum: mSum,
-    sec: { title: 'Погонные метры по месяцам', unit: 'м', f: o => millLen(W(o)), fmt: v => num1(v) + ' м', tile: 'Погонных метров',
+    sec: { title: 'Погонные метры по месяцам', unit: 'м', f: o => millLen(W(o)) / 1000, fmt: v => num1(v) + ' м', tile: 'Погонных метров',
            sub: (y, who) => `Сколько погонных метров фрезерки пришлось на заказы каждого месяца ${y} года${who}.` },
     note: 'Фрезерка: (материал/кооп + погонный метраж × цена метра года чертежей) × кол-во деталей, по дате получения чертежей.',
   },
@@ -420,7 +420,7 @@ function render() {
   } else if (TAB === 'mill') {
     bTitle = 'Марки материала'; bUnit = 'пог. м'; bFmt = v => num1(v) + ' м';
     bSub = `Сколько погонных метров фрезерки пришлось на каждую марку материала в ${year} году${who}.`;
-    cur.forEach(o => W(o).mill.forEach(m => { const k = String(m.mark || '').trim() || 'не указана'; mk.set(k, (mk.get(k) || 0) + numV(m.len) * millPcs(m)); }));
+    cur.forEach(o => W(o).mill.forEach(m => { const k = String(m.mark || '').trim() || 'не указана'; mk.set(k, (mk.get(k) || 0) + numV(m.len) * millPcs(m) / 1000); }));
   } else if (TAB === 'asm') {
     bTitle = 'Слесарка, сборка, упаковка'; bUnit = 'ч'; bFmt = v => num1(v) + ' ч';
     bSub = `Сколько часов ушло на слесарку, сборку и упаковку в ${year} году${who}.`;

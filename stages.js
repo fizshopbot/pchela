@@ -91,10 +91,12 @@ function rateOfYear(rates, iso) {
 /* Фрезерка: стоимость за ед. = материал/кооп (₽) + погонный метраж × цена метра года;
    сумма позиции = стоимость за ед. × кол-во деталей (не указано — 1 шт.) */
 const millPcs = m => numV(m.qty) || 1;
-function millPosUnit(o, m, millRates) { return numV(m.mat) + numV(m.len) * rateOfYear(millRates, o.drawDate); }
+/* Погонный метраж у позиции вводится в мм, цена в шапке — за метр */
+function millPosUnit(o, m, millRates) { return numV(m.mat) + numV(m.len) / 1000 * rateOfYear(millRates, o.drawDate); }
 function millPosSum(o, m, millRates) { return millPosUnit(o, m, millRates) * millPcs(m); }
 function millSum(o, w, millRates) { return ((w && w.mill) || []).reduce((s, m) => s + millPosSum(o, m, millRates), 0); }
 function millMatSum(w) { return ((w && w.mill) || []).reduce((s, m) => s + numV(m.mat) * millPcs(m), 0); }
+/* метраж заказа, мм (метраж позиции × кол-во) */
 function millLen(w) { return ((w && w.mill) || []).reduce((s, m) => s + numV(m.len) * millPcs(m), 0); }
 function millQty(w) { return ((w && w.mill) || []).reduce((s, m) => s + (numV(m.qty) || 0), 0); }
 /* Сборка: сумма = (слесарка + сборка + упаковка, ч) × цена нормочаса сборки года */

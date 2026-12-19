@@ -111,7 +111,7 @@
 
   /* Телефон: каждая строка — карточка */
   @media (max-width: 820px) {
-    button.danger { display: none !important; } /* удаление — только с компьютера, как на «Токарке» */
+    button.danger, .desk-only { display: none !important; } /* удаление — только с компьютера, как на «Токарке» */
     header { padding: 10px 12px; } main { padding: 0 8px; margin: 10px auto; }
     .tools input[type=search] { min-width: 0; flex: 1 1 100%; }
     .card { max-height: none; overflow: visible; background: none; border: none; }
@@ -181,6 +181,9 @@
       <button class="xl-imp" onclick="$('importFile').click()" title="Загрузить заказы из Excel (по шаблону)">Импорт из Excel</button>
       <button class="xl-exp" onclick="exportXlsx()" title="Скачать то, что сейчас в списке (с учётом года и фильтров)">Экспорт в Excel</button>
       <button class="xl-imp" onclick="downloadTemplate()">Шаблон импорта</button>
+      <button class="staff-only" onclick="takeBackup(this)" title="Скачать весь сайт одним файлом JSON: заказы, фрезерка, сборка, цены" hidden>💾 Снять BackUp</button>
+      <button class="staff-only desk-only" onclick="$('backupFile').click()" title="Вернуть сайт к состоянию из файла BackUp" hidden>📂 Загрузить BackUp</button>
+      <input type="file" id="backupFile" accept=".json,application/json" hidden onchange="loadBackup(this)">
       <button class="danger staff-only" onclick="wipe('month')" title="Удалить все заказы месяца, открытого в календаре шапки (на всех вкладках)" hidden>Удалить данные за месяц</button>
       <button class="danger staff-only" onclick="wipe('year')" title="Удалить все заказы года, открытого в календаре шапки (на всех вкладках)" hidden>Удалить данные за год</button>
       <input type="file" id="importFile" accept=".xlsx,.xls" hidden onchange="importXlsx(this)">
@@ -633,6 +636,107 @@ async function wipe(scope) {
     fillCustomers(); render();
     alert(`Удалено заказов: ${list.length}`);
   } catch (e) { alert('Не получилось: ' + errText(e)); refresh(); }
+}
+
+/* =====================================================================
+   BackUp: весь сайт одним файлом JSON — заказы, фрезерка/сборка, цены и настройки.
+   (Пользователи и файлы чертежей/документов в BackUp не входят.)
+   ===================================================================== */
+async function fetchAll(table, cols, order) {
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from(table).select(cols).order(order).range(from, from + 999);
+    if (error) throw error;
+    all.push(...data);
+    if (data.length < 1000) break;
+  }
+  return all;
+}
+async function takeBackup(btn) {
+  if (!STAFF) return;
+  const t = btn.textContent; btn.disabled = true; btn.textContent = 'Собираю…';
+  try {
+    const [ords, work, settings] = await Promise.all([
+      withRetry(() => fetchAll('orders', 'id, data', 'id')),
+      withRetry(() => fetchAll('order_work', 'order_id, mill, asm', 'order_id')),
+      withRetry(() => fetchAll('settings', 'key, value', 'key')),
+    ]);
+    const now = new Date();
+    const file = { type: 'pchela-backup', v: 1, created: now.toISOString(), by: ME.email || ME.name || '',
+      counts: { orders: ords.length, work: work.length, settings: settings.length }, orders: ords, work, settings };
+    const stamp = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}_${pad2(now.getHours())}-${pad2(now.getMinutes())}`;
+    const blob = new Blob([JSON.stringify(file)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `Пчела_BackUp_${stamp}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    alert(`BackUp сохранён: заказов ${ords.length}, записей фрезерки/сборки ${work.length}.\nФайл — в папке «Загрузки».`);
+  } catch (e) { alert('Не получилось снять BackUp: ' + errText(e)); }
+  btn.disabled = false; btn.textContent = t;
+}
+async function loadBackup(input) {
+  const f = input.files[0]; input.value = '';
+  if (!f || !STAFF) return;
+  let b;
+  try { b = JSON.parse(await f.text()); } catch (e) { alert('Это не файл BackUp (не читается как JSON).'); return; }
+  // свой формат — или старый файл «Сохранить данные» с «Токарки» ({orders:[…], rates})
+  let ords, work = null, settings = null;
+  if (b && b.type === 'pchela-backup' && Array.isArray(b.orders)) {
+    ords = b.orders.filter(r => r && r.id != null && r.data).map(r => ({ id: r.id, data: { ...r.data, id: r.id } }));
+    work = Array.isArray(b.work) ? b.work.filter(r => r && r.order_id != null) : null;
+    settings = Array.isArray(b.settings) ? b.settings.filter(r => r && r.key) : null;
+  } else if (b && Array.isArray(b.orders)) {
+    ords = b.orders.filter(o => o && typeof o.id === 'number').map(o => ({ id: o.id, data: o }));
+    if (b.rates && typeof b.rates === 'object') settings = [{ key: 'rates', value: b.rates }];
+  } else { alert('В файле нет заказов — это не BackUp сайта «Пчела».'); return; }
+  if (!ords.length) { alert('В файле 0 заказов — загружать нечего.'); return; }
+  let current;
+  try { current = await withRetry(() => fetchAll('orders', 'id', 'id')); } catch (e) { alert('Нет связи с базой: ' + errText(e)); return; }
+  const inFile = new Set(ords.map(r => r.id));
+  const extra = current.filter(r => !inFile.has(r.id)).map(r => r.id);
+  const when = b.created ? new Date(b.created).toLocaleString('ru-RU') : 'неизвестно когда';
+  const ans = prompt(`Загрузить BackUp от ${when}?\n\n`
+    + `В файле: заказов ${ords.length}` + (work ? `, фрезерка/сборка — ${work.length}` : '') + (settings ? ', цены и настройки' : '') + `.\n`
+    + `Сейчас в базе заказов: ${current.length}.` + (extra.length ? ` Из них ${extra.length}, которых нет в файле, будут удалены (их можно вернуть из «Корзины» на Токарке).` : '') + `\n`
+    + `Сайт станет таким, каким был на момент BackUp, — у всех пользователей.\n\nЧтобы продолжить, напишите слово ЗАГРУЗИТЬ:`);
+  if ((ans || '').trim().toUpperCase() !== 'ЗАГРУЗИТЬ') { alert('Отменено — ничего не изменилось.'); return; }
+  $('loading').hidden = false; $('loading').textContent = 'Загружаю BackUp… не закрывайте страницу';
+  try {
+    for (let i = 0; i < ords.length; i += 100) {
+      const part = ords.slice(i, i + 100);
+      await withRetry(async () => { const { error } = await sb.from('orders').upsert(part); if (error) throw error; });
+      $('loading').textContent = `Загружаю BackUp… заказы ${Math.min(i + 100, ords.length)} из ${ords.length}`;
+    }
+    for (let i = 0; i < extra.length; i += 200) {
+      const ids = extra.slice(i, i + 200);
+      await withRetry(async () => { const { error } = await sb.from('orders').delete().in('id', ids); if (error) throw error; });
+    }
+    if (work) {
+      const rows = work.filter(r => inFile.has(r.order_id)).map(r => ({ order_id: r.order_id, mill: r.mill || [], asm: r.asm || {} }));
+      for (let i = 0; i < rows.length; i += 200) {
+        const part = rows.slice(i, i + 200);
+        await withRetry(async () => { const { error } = await sb.from('order_work').upsert(part, { onConflict: 'order_id' }); if (error) throw error; });
+      }
+      // у заказов из файла, у которых в BackUp не было фрезерки/сборки, — стираем то, что появилось позже
+      const withWork = new Set(rows.map(r => r.order_id));
+      const clear = ords.map(r => r.id).filter(id => !withWork.has(id));
+      for (let i = 0; i < clear.length; i += 200) {
+        const ids = clear.slice(i, i + 200);
+        await withRetry(async () => { const { error } = await sb.from('order_work').delete().in('order_id', ids); if (error) throw error; });
+      }
+    }
+    const skipped = [];
+    for (const r of settings || []) {
+      const { error } = await sb.from('settings').upsert({ key: r.key, value: r.value });
+      if (error) skipped.push(r.key);
+    }
+    try { Object.keys(localStorage).filter(k => k.startsWith('pchela_cache_')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    alert(`BackUp загружен: заказов ${ords.length}` + (extra.length ? `, лишних удалено ${extra.length}` : '')
+      + (skipped.length ? `.\nНе хватило прав на настройки: ${skipped.join(', ')} (их меняет администратор)` : '') + '.\nСтраница обновится.');
+  } catch (e) {
+    alert('Загрузка прервалась: ' + errText(e) + '\nЧасть данных могла загрузиться. Повторите загрузку того же файла.');
+  }
+  location.reload();
 }
 
 /* ---------- Запуск ---------- */

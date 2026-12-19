@@ -84,13 +84,13 @@
       <table>
         <thead><tr>
           <th>№</th><th>Дата</th><th>Заказчик</th><th>Наименование заказа / детали</th><th>Маршрут</th>
-          <th class="r">Материал / кооп, ₽</th><th class="r">Кол-во деталей</th><th class="r">Пог. метраж, м</th>
+          <th class="r">Материал / кооп, ₽</th><th class="r">Кол-во деталей</th><th class="r">Пог. метраж, мм</th>
           <th>Марка материала</th><th>Толщина, мм</th><th class="r">Стоимость за ед., ₽</th><th class="r">Сумма, ₽</th><th class="c">Готово</th><th></th>
         </tr></thead>
         <tbody id="body"></tbody>
       </table>
     </div>
-    <p class="note">Стоимость за ед. = материал/кооп + погонный метраж × цена метра года (по дате заказа). Сумма = стоимость за ед. × кол-во деталей. «Готово» у позиции — для страницы «Общая» (столбец «Фрезерка (пластика)»).
+    <p class="note">Стоимость за ед. = материал/кооп + погонный метраж (мм) ÷ 1000 × цена метра года (по дате заказа). Сумма = стоимость за ед. × кол-во деталей. «Готово» у позиции — для страницы «Общая» (столбец «Фрезерка (пластика)»).
       В списке — заказы с позициями фрезерки и незакрытые заказы, где фреза есть в маршруте деталей на «Токарке». Остальные — по галочке «показать все заказы».</p>
   </div>
 </main>
@@ -224,7 +224,7 @@ function posRow(o, m, i) {
     <td class="route-cell">${routeHtml(o, m, i)}</td>
     <td class="r"><input class="numi w-s" ${a} data-f="mat" value="${esc(m.mat ?? '')}" inputmode="decimal" title="Стоимость материала или кооперации на 1 деталь, ₽"></td>
     <td class="r"><input class="numi w-s" ${a} data-f="qty" value="${esc(m.qty ?? '')}" inputmode="numeric"></td>
-    <td class="r"><input class="numi w-s" ${a} data-f="len" value="${esc(m.len ?? '')}" inputmode="decimal" title="Погонный метраж на 1 деталь, м"></td>
+    <td class="r"><input class="numi w-s" ${a} data-f="len" value="${esc(m.len ?? '')}" inputmode="decimal" title="Погонный метраж на 1 деталь, мм"></td>
     <td>${markSel(m, a)}</td>
     <td><input class="numi w-s" ${a} data-f="thick" value="${esc(m.thick ?? '')}" inputmode="decimal"></td>
     <td class="num" id="u-${id}-${i}">${money(millPosUnit(o, m, rates))}</td>
@@ -254,11 +254,18 @@ function orderBlock(o, n) {
   }
   return `<tr data-oid="${o.id}" class="oh">
     <td class="n">${n}</td><td class="d">${fmtD(o.drawDate) || '—'}</td><td>${esc(o.customer || '')}</td>
-    <td class="name">${esc(o.part || 'без названия')}${route}</td><td></td><td class="num" id="hm-${o.id}" title="Материал/кооп × кол-во">${h.mat}</td>
+    <td class="name">${list.length ? `<span class="expander" onclick="togglePos(${o.id})" title="${closedSet.has(o.id) ? 'Показать' : 'Скрыть'} состав заказа">${closedSet.has(o.id) ? '▶' : '▼'}</span>` : '<span class="expander off"></span>'}${esc(o.part || 'без названия')}${route}</td><td></td><td class="num" id="hm-${o.id}" title="Материал/кооп × кол-во">${h.mat}</td>
     <td class="num" id="hq-${o.id}">${h.qty}</td><td class="num" id="hl-${o.id}" title="Метраж × кол-во">${h.len}</td><td></td><td></td><td></td>
     <td class="num" id="hs-${o.id}"><b>${h.sum}</b></td><td class="c" id="hd-${o.id}">${h.done}</td>
     <td><button class="add-pos" onclick="addPos(${o.id})">+ позиция</button></td></tr>`
-    + list.map((m, i) => posRow(o, m, i)).join('');
+    + (closedSet.has(o.id) ? '' : list.map((m, i) => posRow(o, m, i)).join(''));
+}
+/* Свернуть/развернуть состав заказа (треугольник, как на «Токарке»). Помнится на этом компьютере. */
+const closedSet = new Set((() => { try { return JSON.parse(localStorage.getItem('pchela_mill_closed') || '[]'); } catch (e) { return []; } })());
+function togglePos(id) {
+  if (closedSet.has(id)) closedSet.delete(id); else closedSet.add(id);
+  try { localStorage.setItem('pchela_mill_closed', JSON.stringify([...closedSet])); } catch (e) {}
+  render();
 }
 function render() {
   renderRates();
@@ -270,7 +277,7 @@ function render() {
     ['Заказов с фрезеркой', withMill.length],
     ['Позиций', withMill.reduce((s, o) => s + WORK.get(o.id).mill.length, 0)],
     ['Деталей, шт.', withMill.reduce((s, o) => s + millQty(WORK.get(o.id)), 0).toLocaleString('ru-RU')],
-    ['Погонных метров', num2(withMill.reduce((s, o) => s + millLen(WORK.get(o.id)), 0))],
+    ['Погонных метров', num2(withMill.reduce((s, o) => s + millLen(WORK.get(o.id)), 0) / 1000)],
     ['Сумма', money(sumAll) + ' ₽'],
   ].map(([l, v]) => `<div class="tile"><div class="lbl">${l}</div><div class="num">${v}</div></div>`).join('');
   const fActive = !!($('fSearch').value.trim() || $('fCust').value);
@@ -288,7 +295,7 @@ function render() {
     const s = list.reduce((a, o) => a + millSum(o, WORK.get(o.id), rates), 0);
     const len = list.reduce((a, o) => a + millLen(WORK.get(o.id)), 0);
     const head = `<tr class="grp" onclick="toggleGroup('${k}')"><td colspan="14"><span class="arr">${open ? '▾' : '▸'}</span>${label}`
-      + `<span class="meta">${list.length} ${plural(list.length, 'заказ', 'заказа', 'заказов')} · ${num2(len)} м · ${money(s)} ₽</span></td></tr>`;
+      + `<span class="meta">${list.length} ${plural(list.length, 'заказ', 'заказа', 'заказов')} · ${num2(len / 1000)} м · ${money(s)} ₽</span></td></tr>`;
     return head + (open ? list.map(o => orderBlock(o, ++n)).join('') : (n += list.length, ''));
   }).join('') || `<tr><td colspan="14" class="empty">${$('fAll').checked ? 'Заказов нет' : 'Пока нет заказов с фрезеркой. Отметьте «показать все заказы» и добавьте позицию к нужному заказу — или создайте новый заказ.'}</td></tr>`;
   $('foldBtn').textContent = keys.some(k => isOpen(k, latest)) ? 'Свернуть месяцы' : 'Развернуть месяцы';
@@ -328,6 +335,7 @@ $('body').addEventListener('change', e => {
   rerenderLater = true; // итоги месяца и плитки пересчитаются, когда курсор уйдёт из таблицы
 });
 function addPos(id) {
+  if (closedSet.has(id)) togglePos(id);
   work(id).mill.push({ name: '', mat: '', qty: '', len: '', mark: '', thick: '', ops: [...MILL_OPS], cur: 0, done: false, doneAt: null });
   saveWork(id); render();
   const i = work(id).mill.length - 1, inp = document.querySelector(`input[data-o="${id}"][data-i="${i}"][data-f="name"]`);
@@ -342,7 +350,7 @@ function delPos(id, i) {
 
 /* ---------- Excel ---------- */
 const XL_HEAD = ['Дата', 'Заказчик', 'Наименование заказа', 'Деталь', 'Материал / кооп, ₽', 'Кол-во деталей',
-                 'Пог. метраж, м', 'Марка материала', 'Толщина, мм', 'Стоимость за ед., ₽', 'Сумма, ₽', 'Готово'];
+                 'Пог. метраж, мм', 'Марка материала', 'Толщина, мм', 'Стоимость за ед., ₽', 'Сумма, ₽', 'Готово'];
 async function exportXlsx() {
   const rows = [];
   listed().forEach(o => {
