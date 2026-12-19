@@ -270,7 +270,7 @@ function periodOf(scope) {
 function confirmWipe(what, per, list) {
   const names = list.slice(0, 5).map(o => `${o.customer ? o.customer + ': ' : ''}${o.part || 'без названия'}`).join('; ');
   const more = list.length > 5 ? `\n… и ещё ${list.length - 5}` : '';
-  return confirm(`${what} за ${per.label} — заказов: ${list.length}\n${names}${more}\n\nВосстановить будет нельзя. Продолжить?`);
+  return confirm(`${what} за ${per.label} — заказов: ${list.length}\n${names}${more}\n\nВернуть можно будет из «Корзины» на вкладке «Токарка». Продолжить?`);
 }
 const cleanOrder = o => { const d = {}; for (const k in o) if (k[0] !== '_') d[k] = o[k]; return d; };
 /* Удалить заказы целиком (вместе с данными фрезерки/сборки и чертежами) */

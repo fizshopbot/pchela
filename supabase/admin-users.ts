@@ -11,7 +11,7 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const ROLES = ['admin', 'worker', 'customer'];
+const ROLES = ['admin', 'worker', 'miller', 'customer'];
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 function genPassword(): string {

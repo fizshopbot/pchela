@@ -8,7 +8,8 @@
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preconnect" href="https://qzvzegitydohabhhywmm.supabase.co" crossorigin>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script src="stages.js"></script>
 <style>
@@ -544,7 +545,8 @@ document.addEventListener('DOMContentLoaded', function () {
     <button class="secondary rw desk-only" onclick="exportExcel()">Экспорт в Excel</button>
     <button class="secondary rw desk-only" onclick="downloadTemplate()">Шаблон импорта</button>
     <button class="secondary rw desk-only" onclick="backupJson()" title="Скачать файл со всеми данными (заказы, маршруты, статусы, нормочасы)">Сохранить данные</button>
-    <button class="secondary rw desk-only" onclick="document.getElementById('restoreFile').click()" title="Восстановить данные из сохранённого файла">Загрузить данные</button>
+    <button class="secondary rw desk-only" onclick="document.getElementById('restoreFile').click()" title="Заменить ВСЕ заказы в базе заказами из сохранённого файла">Восстановить из файла</button>
+    <button class="secondary rw desk-only" onclick="openTrash()" title="Удалённые заказы — их можно вернуть">🗑 Корзина</button>
     <button class="danger rw desk-only" onclick="deleteMonth()" title="Удалить все заказы месяца, показанного в календаре шапки">Удалить данные за месяц</button>
     <button class="danger rw desk-only" onclick="deleteYear()" title="Удалить все заказы года, показанного в календаре шапки">Удалить данные за год</button>
     <input type="file" id="importFile" accept=".xls,.xlsx,.csv" style="display:none" onchange="importExcel(this)">
@@ -974,7 +976,7 @@ async function load() {
 function migrate() {
   const seenIds = new Set();
   orders.forEach(o => {
-    if (typeof o.id !== 'number' || seenIds.has(o.id)) o.id = newId(seenIds);
+    if (typeof o.id !== 'number' || seenIds.has(o.id)) { if (!seenIds.has(o.id)) allowDelete([o.id]); o.id = newId(seenIds); }
     seenIds.add(o.id);
     if (!Array.isArray(o.parts)) o.parts = [];
     if (o.status === 'Выполнен') o.status = 'Готов к отгрузке';
@@ -1004,10 +1006,26 @@ function newId(extraUsed) {
   while (used.has(id)) id++;
   return id;
 }
+/* Защита: с сервера удаляются только заказы, которые человек удалил сам (кнопкой).
+   Если заказ «пропал» из списка по любой другой причине — он возвращается, а не стирается в базе. */
+const allowDel = new Set();
+function allowDelete(ids) { ids.forEach(id => allowDel.add(id)); }
+function guardDeletes() {
+  const seen = new Set(orders.map(o => o.id));
+  let back = 0;
+  [...synced.keys()].forEach(id => {
+    if (seen.has(id) || allowDel.has(id)) return;
+    const json = synced.get(id);
+    if (json && json[0] === '{') { orders.push(JSON.parse(json)); back++; }
+    else synced.delete(id);
+  });
+  if (back) { console.warn('Защита: вернул в список заказов, пропавших без удаления:', back); scheduleRender(); }
+}
 function diffForServer() {
+  guardDeletes();
   const up = [], seen = new Set();
   orders.forEach(o => { seen.add(o.id); if (synced.get(o.id) !== orderKey(o)) up.push(o); });
-  const del = [...synced.keys()].filter(id => !seen.has(id));
+  const del = [...synced.keys()].filter(id => !seen.has(id) && allowDel.has(id));
   const r = JSON.stringify(rates);
   return { up, del, r, empty: !up.length && !del.length && r === syncedRates };
 }
@@ -1038,7 +1056,7 @@ function save() {
       pendingSaves--;
       // запоминаем, какая версия теперь на сервере — при следующем открытии её не нужно перекачивать
       body.upsert.forEach(o => serverStamp.set(o.id, (stamps && stamps.get(o.id)) || ''));
-      body.delete.forEach(id => serverStamp.delete(id));
+      body.delete.forEach(id => { serverStamp.delete(id); allowDel.delete(id); });
       writeCacheSoon();
       if (!pendingSaves) setSaveState('ok');
     })
@@ -1859,7 +1877,8 @@ function addPart(id) {
   save(); render();
 }
 function removeOrder(id) {
-  if (!confirm('Удалить заказ?')) return;
+  if (!confirm('Удалить заказ? Его можно будет вернуть из «Корзины».')) return;
+  allowDelete([id]);
   orders = orders.filter(o => o.id !== id);
   save(); render();
 }
@@ -1876,8 +1895,9 @@ function deleteMonth() {
   }
   const list = victims.slice(0, 5).map(o => `${o.customer ? o.customer + ': ' : ''}${o.part}`).join('; ');
   const more = victims.length > 5 ? `\n… и ещё ${victims.length - 5}` : '';
-  if (!confirm(`Удалить заказы ${names[calMonth]} ${calYear} — всего ${victims.length}:\n${list}${more}\n\nВосстановить будет нельзя. Продолжить?`)) return;
+  if (!confirm(`Удалить заказы ${names[calMonth]} ${calYear} — всего ${victims.length}:\n${list}${more}\n\nИх можно будет вернуть из «Корзины». Продолжить?`)) return;
   const victimSet = new Set(victims);
+  allowDelete(victims.map(o => o.id));
   orders = orders.filter(o => !victimSet.has(o));
   save(); render();
   alert(`Удалено заказов: ${victims.length}`);
@@ -1893,12 +1913,69 @@ function deleteYear() {
   }
   const list = victims.slice(0, 5).map(o => `${o.customer ? o.customer + ': ' : ''}${o.part}`).join('; ');
   const more = victims.length > 5 ? `\n… и ещё ${victims.length - 5}` : '';
-  if (!confirm(`Удалить заказы ${calYear} года — всего ${victims.length}:\n${list}${more}\n\nВосстановить будет нельзя. Продолжить?`)) return;
+  if (!confirm(`Удалить заказы ${calYear} года — всего ${victims.length}:\n${list}${more}\n\nИх можно будет вернуть из «Корзины». Продолжить?`)) return;
   const victimSet = new Set(victims);
+  allowDelete(victims.map(o => o.id));
   orders = orders.filter(o => !victimSet.has(o));
   save(); render();
   alert(`Удалено заказов: ${victims.length}`);
 }
+
+/* ---------- Корзина: удалённые заказы (хранятся в базе 180 дней) ---------- */
+function ensureTrashModal() {
+  if (document.getElementById('trashBg')) return;
+  const d = document.createElement('div');
+  d.className = 'modal-bg'; d.id = 'trashBg';
+  d.innerHTML = `<div class="modal" style="width:min(860px,96vw)"><h2>🗑 Корзина — удалённые заказы</h2>
+    <div class="hint" style="margin-bottom:10px">Удалённый заказ хранится здесь 180 дней вместе с фрезеркой и сборкой. «Вернуть» — заказ снова появится на всех вкладках.</div>
+    <div id="trashBody">Загружаю…</div>
+    <div class="btns" style="margin-top:14px; display:flex; justify-content:flex-end"><button onclick="document.getElementById('trashBg').classList.remove('open')">Закрыть</button></div></div>`;
+  document.body.appendChild(d);
+}
+async function openTrash() {
+  ensureTrashModal();
+  const box = document.getElementById('trashBody');
+  box.textContent = 'Загружаю…';
+  document.getElementById('trashBg').classList.add('open');
+  const { data, error } = await sb.from('orders_trash').select('id, data, deleted_at, who').order('deleted_at', { ascending: false }).limit(500);
+  if (error) {
+    box.innerHTML = /orders_trash|does not exist|schema cache/i.test(errText(error))
+      ? 'Корзина ещё не включена: выполните в Supabase файл <b>supabase/update-10-korzina.sql</b> (инструкция в README, «Обновление 15»).'
+      : 'Не получилось открыть корзину: ' + esc(errText(error));
+    return;
+  }
+  if (!data.length) { box.textContent = 'Корзина пуста — удалённых заказов нет.'; return; }
+  const dt = s => new Date(s).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+  box.innerHTML = `<div style="margin-bottom:8px"><button class="secondary" onclick="restoreAllTrash()">Вернуть все (${data.length})</button></div>
+    <table class="trash-table" style="width:100%; border-collapse:collapse; font-size:13.5px">
+    <thead><tr><th style="text-align:left">Удалён</th><th style="text-align:left">Кем</th><th style="text-align:left">Заказчик</th><th style="text-align:left">Заказ</th><th>Дата заказа</th><th></th></tr></thead><tbody>`
+    + data.map(r => `<tr data-tid="${r.id}" style="border-top:1px solid var(--border)">
+      <td style="padding:6px 4px; white-space:nowrap">${dt(r.deleted_at)}</td><td style="padding:6px 4px">${esc(r.who || '—')}</td>
+      <td style="padding:6px 4px">${esc((r.data && r.data.customer) || '')}</td><td style="padding:6px 4px">${esc((r.data && r.data.part) || '')}</td>
+      <td style="padding:6px 4px; text-align:center; white-space:nowrap">${esc(fmtDate((r.data && r.data.drawDate) || ''))}</td>
+      <td style="padding:6px 4px; text-align:right"><button class="secondary" onclick="restoreTrash(${r.id}, this)">Вернуть</button></td></tr>`).join('')
+    + '</tbody></table>';
+}
+async function restoreTrash(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = '…'; }
+  const { data, error } = await sb.rpc('restore_order', { oid: id });
+  if (error || !data) { alert('Не получилось вернуть: ' + (error ? errText(error) : 'заказа уже нет в корзине')); if (btn) { btn.disabled = false; btn.textContent = 'Вернуть'; } return false; }
+  const tr = document.querySelector(`tr[data-tid="${id}"]`); if (tr) tr.remove();
+  if (btn) { try { await load(); render(); } catch (e) {} }
+  return true;
+}
+async function restoreAllTrash() {
+  const ids = [...document.querySelectorAll('#trashBody tr[data-tid]')].map(tr => +tr.dataset.tid);
+  if (!ids.length || !confirm(`Вернуть все заказы из корзины (${ids.length})?`)) return;
+  let n = 0;
+  for (const id of ids) if (await restoreTrash(id)) n++;
+  alert(`Возвращено заказов: ${n}`);
+  document.getElementById('trashBg').classList.remove('open');
+  try { await load(); render(); } catch (e) {}
+}
+document.addEventListener('click', e => {
+  if (e.target && e.target.id === 'trashBg') e.target.classList.remove('open');
+});
 
 /* ---------- Сохранение и загрузка данных (полный backup) ---------- */
 function backupJson() {
@@ -1918,8 +1995,14 @@ function restoreJson(input) {
     try {
       const data = JSON.parse(e.target.result);
       if (!data.orders || !Array.isArray(data.orders)) { alert('Это не файл данных «Пчелы»'); return; }
-      if (!confirm(`Заменить ВСЕ заказы в базе (сейчас ${orders.length}) заказами из файла (${data.orders.length})?\n`
-        + 'Это увидят все пользователи. Перед этим лучше нажать «Сохранить данные», чтобы была копия.')) return;
+      const inFile = new Set(data.orders.map(o => o.id));
+      const lost = orders.filter(o => !inFile.has(o.id));
+      const ans = prompt(`ВНИМАНИЕ! Все заказы в базе (сейчас ${orders.length}) заменятся заказами из файла (${data.orders.length}).\n`
+        + (lost.length ? `Будут УДАЛЕНЫ заказы, которых нет в файле: ${lost.length} шт. (все новее файла).\n` : '')
+        + 'Это увидят все пользователи. Для обычной загрузки заказов есть «Импорт из Excel».\n\n'
+        + 'Чтобы продолжить, напишите слово ЗАМЕНИТЬ:');
+      if ((ans || '').trim().toUpperCase() !== 'ЗАМЕНИТЬ') { alert('Отменено — ничего не изменилось.'); return; }
+      allowDelete(lost.map(o => o.id));
       orders = data.orders;
       setTimeout(migratePdfs, 0);
       if (data.rates) rates = data.rates;

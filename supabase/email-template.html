@@ -1,0 +1,33 @@
+<!-- Шаблон письма с кодом входа. Вставить в Supabase → Authentication → Emails → Templates → Magic Link (Message body). -->
+<!-- Тема письма (Subject): Код входа в «Пчелу»: {{ .Token }} -->
+<div style="margin:0;padding:32px 12px;background-color:#1f2125;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;margin:0 auto;background-color:#0f1115;border-radius:16px;">
+    <tr>
+      <td style="padding:28px 28px 8px 28px;font-family:'Segoe UI',Arial,Helvetica,sans-serif;">
+        <div style="font-size:22px;font-weight:700;color:#ffffff;margin:0 0 6px 0;">
+          Вход в <span style="color:#facc15;">Пчелу</span> 🐝
+        </div>
+        <div style="font-size:15px;color:#9aa4b2;margin:0;">Твой код для входа:</div>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:16px 28px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#171b22;border-radius:12px;">
+          <tr>
+            <td align="center" style="padding:22px 10px 22px 22px;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:38px;font-weight:700;letter-spacing:12px;color:#60a5fa;">
+              {{ .Token }}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:4px 28px 26px 28px;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#7b8494;">
+        Код действует 5 минут. Никому его не сообщай. Если это был не ты — ничего не делай: без кода в аккаунт не войти, но лучше скажи администратору.
+      </td>
+    </tr>
+  </table>
+  <div style="max-width:480px;margin:12px auto 0 auto;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#5b6270;">
+    Пчела — диспетчеризация производства
+  </div>
+</div>
